@@ -61,8 +61,6 @@ CKTic(CKTcircuit *ckt)
 
                 if(node->ptr == NULL) return(E_NOMEM);
             }
-            fprintf(stderr, "DBGIC[cktic] node=%d ic=%g ptr=%p\n",
-                    node->number, node->ic, (void *) node->ptr);
             ckt->CKTrhs[node->number] = node->ic;
         }
     }

@@ -141,7 +141,6 @@ CKTdoJob(CKTcircuit *ckt, int reset, TSKtask *task)
 		    ckt->CKTcurJob = job;
 		    ckt->CKTsenInfo = (SENstruct *) job;
 		    error = analInfo[sens_num]->an_func (ckt, reset);
-		    fprintf(stderr, "DBG[doJob]: an_func -> %d\n", error);
 		}
 	    }
 
@@ -155,7 +154,6 @@ CKTdoJob(CKTcircuit *ckt, int reset, TSKtask *task)
 	/* normal reset */
 	if (!error)
 	    error = CKTunsetup(ckt);
-	    fprintf(stderr, "DBG[doJob]: CKTunsetup -> %d\n", error);
 
 #ifdef XSPICE
         /* gtri - add - 12/12/90 - wbk - set ipc syntax error flag */
@@ -165,7 +163,6 @@ CKTdoJob(CKTcircuit *ckt, int reset, TSKtask *task)
 
 	if (!error)
 	    error = CKTsetup(ckt);
-	    fprintf(stderr, "DBG[doJob]: CKTsetup -> %d\n", error);
 
 #ifdef XSPICE
         /* gtri - add - 12/12/90 - wbk - set ipc syntax error flag */
@@ -175,7 +172,6 @@ CKTdoJob(CKTcircuit *ckt, int reset, TSKtask *task)
 
 	if (!error)
 	    error = CKTtemp(ckt);
-	    fprintf(stderr, "DBG[doJob]: CKTtemp -> %d\n", error);
 
 #ifdef XSPICE
         /* gtri - add - 12/12/90 - wbk - set ipc syntax error flag */
@@ -222,10 +218,8 @@ CKTdoJob(CKTcircuit *ckt, int reset, TSKtask *task)
 		error = OK;
 		if (analInfo[i]->an_init)
 		    error = analInfo[i]->an_init (ckt, job);
-		    fprintf(stderr, "DBG[doJob]: an_init -> %d\n", error);
 		if (!error && analInfo[i]->do_ic)
 		    error = CKTic(ckt);
-		    fprintf(stderr, "DBG[doJob]: CKTic -> %d\n", error);
 		if (!error){
 #ifdef XSPICE
             if(reset) {
@@ -240,7 +234,6 @@ CKTdoJob(CKTcircuit *ckt, int reset, TSKtask *task)
             }
 #endif
 		    error = analInfo[i]->an_func (ckt, reset);
-		    fprintf(stderr, "DBG[doJob]: an_func -> %d\n", error);
 			/* txl, cpl addition */
 			if (error == 1111) break;
 		}

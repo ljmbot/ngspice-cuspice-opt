@@ -117,18 +117,6 @@ NIiter(CKTcircuit *ckt, int maxIter)
             if (ckt->CKTmatrix->CKTkluMODE && (ckt->CKTmode & MODEDC))
                 ckt->CKTniState |= NISHOULDREORDER;
 #endif
-            {   /* DBGKLU: is the DC re-pivot actually taken? */
-                static int dbgKluN = 0;
-                if (dbgKluN < 20) {
-                    dbgKluN++;
-                    fprintf(stderr,
-                        "DBGKLU it=%d kluMODE=%d MODEDC=%d SHOULDREORDER=%d gmin=%g\n",
-                        iterno, ckt->CKTmatrix->CKTkluMODE,
-                        (ckt->CKTmode & MODEDC) ? 1 : 0,
-                        (ckt->CKTniState & NISHOULDREORDER) ? 1 : 0,
-                        ckt->CKTdiagGmin);
-                }
-            }
             if (ckt->CKTniState & NISHOULDREORDER) {
                 startTime = SPfrontEnd->IFseconds();
                 error = SMPreorder(ckt->CKTmatrix, ckt->CKTpivotAbsTol,

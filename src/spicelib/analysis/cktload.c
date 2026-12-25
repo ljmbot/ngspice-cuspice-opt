@@ -273,21 +273,6 @@ CKTload(CKTcircuit *ckt)
         if ((ckt->CKTmode & MODETRANOP) && (!(ckt->CKTmode & MODEUIC))) {
             for (node = ckt->CKTnodes; node; node = node->next) {
                 if (node->icGiven) {
-                    {   /* DBGIC trace */
-                        double *dbgFresh = (double *) SMPfindElt(ckt->CKTmatrix,
-                                node->number, node->number, FALSE);
-                        static int dbgICn = 0;
-                        if (dbgICn < 100) {
-                            dbgICn++;
-                            fprintf(stderr,
-                                "DBGIC[load] mode=%x node=%d ic=%g srcFact=%g ptr=%p pre=%.6g fresh=%p %s\n",
-                                (unsigned)ckt->CKTmode, node->number, node->ic,
-                                ckt->CKTsrcFact, (void *) node->ptr,
-                                node->ptr ? *node->ptr : 0.0,
-                                (void *) dbgFresh,
-                                dbgFresh == node->ptr ? "MATCH" : "MISMATCH");
-                        }
-                    }
                     if (ZeroNoncurRow(ckt->CKTmatrix, ckt->CKTnodes,
                                       node->number)) {
                         /* Original code:
