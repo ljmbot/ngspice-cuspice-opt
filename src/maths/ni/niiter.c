@@ -18,6 +18,7 @@ Modified: 2001 AlansFixes
 #include "ngspice/cktdefs.h"
 #include "ngspice/smpdefs.h"
 #include "ngspice/sperror.h"
+#include "ngspice/hottimer.h"
 
 
 /* NIiter() - return value is non-zero for convergence failure */
@@ -118,11 +119,11 @@ NIiter(CKTcircuit *ckt, int maxIter)
                 ckt->CKTniState |= NISHOULDREORDER;
 #endif
             if (ckt->CKTniState & NISHOULDREORDER) {
-                startTime = SPfrontEnd->IFseconds();
+                startTime = NGhotSeconds();
                 error = SMPreorder(ckt->CKTmatrix, ckt->CKTpivotAbsTol,
                                    ckt->CKTpivotRelTol, ckt->CKTdiagGmin);
                 ckt->CKTstat->STATreorderTime +=
-                    SPfrontEnd->IFseconds() - startTime;
+                    NGhotSeconds() - startTime;
                 if (error) {
                     /* new feature - we can now find out something about what is
                      * wrong - so we ask for the troublesome entry
@@ -138,11 +139,11 @@ NIiter(CKTcircuit *ckt, int maxIter)
                 }
                 ckt->CKTniState &= ~NISHOULDREORDER;
             } else {
-                startTime = SPfrontEnd->IFseconds();
+                startTime = NGhotSeconds();
                 error = SMPluFac(ckt->CKTmatrix, ckt->CKTpivotAbsTol,
                                  ckt->CKTdiagGmin);
                 ckt->CKTstat->STATdecompTime +=
-                    SPfrontEnd->IFseconds() - startTime;
+                    NGhotSeconds() - startTime;
                 if (error) {
                     if (error == E_SINGULAR) {
                         ckt->CKTniState |= NISHOULDREORDER;
@@ -163,15 +164,21 @@ NIiter(CKTcircuit *ckt, int maxIter)
 
             /* moved it to here as if xspice is included then CKTload changes
                CKTnumStates the first time it is run */
-            if (!OldCKTstate0)
-                OldCKTstate0 = TMALLOC(double, ckt->CKTnumStates + 1);
-            memcpy(OldCKTstate0, ckt->CKTstate0,
-                   (size_t) ckt->CKTnumStates * sizeof(double));
+            /* The saved state vector is only ever read by the node-damping
+             * code below, which is guarded by (CKTnodeDamping != 0).  Without
+             * node damping the allocation (one calloc/free pair per NIiter
+             * call) and the copy (once per Newton iteration) are dead work. */
+            if (ckt->CKTnodeDamping != 0) {
+                if (!OldCKTstate0)
+                    OldCKTstate0 = TMALLOC(double, ckt->CKTnumStates + 1);
+                memcpy(OldCKTstate0, ckt->CKTstate0,
+                       (size_t) ckt->CKTnumStates * sizeof(double));
+            }
 
-            startTime = SPfrontEnd->IFseconds();
+            startTime = NGhotSeconds();
             SMPsolve(ckt->CKTmatrix, ckt->CKTrhs, ckt->CKTrhsSpare);
             ckt->CKTstat->STATsolveTime +=
-                SPfrontEnd->IFseconds() - startTime;
+                NGhotSeconds() - startTime;
 #ifdef STEPDEBUG
             /*XXXX*/
             if (ckt->CKTrhs[0] != 0.0)

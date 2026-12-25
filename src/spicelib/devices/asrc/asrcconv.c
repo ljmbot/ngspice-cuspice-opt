@@ -15,28 +15,31 @@ ASRCconvTest(GENmodel *inModel, CKTcircuit *ckt)
 {
     ASRCmodel *model = (ASRCmodel *) inModel;
     ASRCinstance *here;
-    int i;
     double diff;
     double prev;
     double tol;
     double rhs;
 
+    /* This routine is only called from NIconvTest(), i.e. from NIiter()
+     * right after CKTload() and the matrix solve of the same Newton
+     * iteration.  The original code re-evaluated every source expression
+     * here from ckt->CKTrhsOld -- the very same vector (and time, gmin and
+     * temperature) that ASRCload() used a moment earlier, since the
+     * rhs/rhsOld swap only happens at the end of the iteration.  The
+     * re-evaluation therefore always reproduced here->ASRCprev_value
+     * bit for bit (and could not fail, because the identical evaluation in
+     * ASRCload() had already succeeded), so the full expression and
+     * derivative evaluation was pure overhead (about half of all parse tree
+     * evaluations on a B-source heavy circuit).
+     *
+     * Use the value stored by ASRCload() instead.  The comparison below is
+     * kept so that the result is identical to the original code in every
+     * case, including non-finite values.
+     */
     for (; model; model = ASRCnextModel(model)) {
         for (here = ASRCinstances(model); here; here = ASRCnextInstance(here)) {
 
-            i = here->ASRCtree->numVars;
-            if (asrc_nvals < i) {
-                asrc_nvals = i;
-                asrc_vals = TREALLOC(double, asrc_vals, i);
-                asrc_derivs = TREALLOC(double, asrc_derivs, i);
-            }
-
-            for (i = 0; i < here->ASRCtree->numVars; i++)
-                asrc_vals[i] = ckt->CKTrhsOld[here->ASRCvars[i]];
-
-            if (here->ASRCtree->IFeval(here->ASRCtree, ckt->CKTgmin, &rhs,
-                                       asrc_vals, asrc_derivs) != OK)
-                return(E_BADPARM);
+            rhs = here->ASRCprev_value;
 
             prev = here->ASRCprev_value;
             diff = fabs(prev - rhs);

@@ -14,6 +14,7 @@ Author: 1985 Thomas L. Quarles
 #include "ngspice/smpdefs.h"
 #include "ngspice/devdefs.h"
 #include "ngspice/sperror.h"
+#include "ngspice/hottimer.h"
 
 #ifdef USE_CUSPICE
 #include "ngspice/CUSPICE/CUSPICE.h"
@@ -37,7 +38,7 @@ CKTtrunc (CKTcircuit *ckt, double *timeStep)
     int doReduction, status ;
 #endif
 
-    startTime = SPfrontEnd->IFseconds () ;
+    startTime = NGhotSeconds () ;
 
 #ifdef USE_CUSPICE
     doReduction = 0 ;
@@ -60,7 +61,7 @@ CKTtrunc (CKTcircuit *ckt, double *timeStep)
 	    error = DEVices[i]->DEVtrunc (ckt->CKThead[i], ckt, &timetemp) ;
 	    if (error)
             {
-                ckt->CKTstat->STATtranTruncTime += SPfrontEnd->IFseconds () - startTime ;
+                ckt->CKTstat->STATtranTruncTime += NGhotSeconds () - startTime ;
                 return (error) ;
             }
 
@@ -91,7 +92,7 @@ CKTtrunc (CKTcircuit *ckt, double *timeStep)
        HUGE here since no DEVtrunc call updated it. */
     *timeStep = MIN (2 * *timeStep, timetemp) ;
 
-    ckt->CKTstat->STATtranTruncTime += SPfrontEnd->IFseconds () - startTime ;
+    ckt->CKTstat->STATtranTruncTime += NGhotSeconds () - startTime ;
     return (OK) ;
 #else /* NEWTRUNC */
     int i;
@@ -103,7 +104,7 @@ CKTtrunc (CKTcircuit *ckt, double *timeStep)
     double startTime;
     int size;
 
-    startTime = SPfrontEnd->IFseconds();
+    startTime = NGhotSeconds();
 
     timetemp = HUGE;
     size = SMPmatSize(ckt->CKTmatrix);
@@ -220,7 +221,7 @@ CKTtrunc (CKTcircuit *ckt, double *timeStep)
 
     }
     *timeStep = MIN(2 * *timeStep,timetemp);
-    ckt->CKTstat->STATtranTruncTime += SPfrontEnd->IFseconds() - startTime;
+    ckt->CKTstat->STATtranTruncTime += NGhotSeconds() - startTime;
     return(OK);
 #endif /* NEWTRUNC */
 }

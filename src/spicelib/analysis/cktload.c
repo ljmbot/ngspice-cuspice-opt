@@ -17,6 +17,7 @@ Modified: 2000 AlansFixes
 #include "ngspice/cktdefs.h"
 #include "ngspice/devdefs.h"
 #include "ngspice/sperror.h"
+#include "ngspice/hottimer.h"
 
 #ifdef USE_CUSPICE
 #include "ngspice/CUSPICE/CUSPICE.h"
@@ -73,7 +74,7 @@ CKTload(CKTcircuit *ckt)
     /* gtri - begin - Put resistors to ground at all nodes */
 #endif
 
-    startTime = SPfrontEnd->IFseconds();
+    startTime = NGhotSeconds();
 
 #ifdef USE_CUSPICE
     status = cuCKTflush (ckt) ;
@@ -302,7 +303,7 @@ CKTload(CKTcircuit *ckt)
     /* SMPprint(ckt->CKTmatrix, stdout); if you want to debug, this is a
     good place to start ... */
 
-    ckt->CKTstat->STATloadTime += SPfrontEnd->IFseconds()-startTime;
+    ckt->CKTstat->STATloadTime += NGhotSeconds()-startTime;
     return(OK);
 }
 

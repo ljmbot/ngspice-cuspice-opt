@@ -50,7 +50,14 @@ INDload(GENmodel *inModel, CKTcircuit *ckt)
             }
         }
     }
-    ktype = CKTtypelook("mutual");
+    /* the device type indices never change: look them up once instead of
+     * doing two string searches through the device table per load call */
+    {
+        static int ktype_cached = -2;
+        if (ktype_cached == -2)
+            ktype_cached = CKTtypelook("mutual");
+        ktype = ktype_cached;
+    }
     mutmodel = (MUTmodel *)(ckt->CKThead[ktype]);
     /*  loop through all the mutual inductor models */
     for( ; mutmodel != NULL; mutmodel = MUTnextModel(mutmodel)) {
@@ -73,7 +80,12 @@ INDload(GENmodel *inModel, CKTcircuit *ckt)
             *(muthere->MUTbr2br1Ptr) -= muthere->MUTfactor*ckt->CKTag[0];
         }
     }
-    itype = CKTtypelook("Inductor");
+    {
+        static int itype_cached = -2;
+        if (itype_cached == -2)
+            itype_cached = CKTtypelook("Inductor");
+        itype = itype_cached;
+    }
     model = (INDmodel *)(ckt->CKThead[itype]);
     /*  loop through all the inductor models */
     for( ; model != NULL; model = INDnextModel(model)) {
