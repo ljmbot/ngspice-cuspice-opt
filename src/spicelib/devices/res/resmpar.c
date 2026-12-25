@@ -17,6 +17,8 @@ RESmParam(int param, IFvalue *value, GENmodel *inModel)
 {
     RESmodel *model = (RESmodel *)inModel;
 
+    RESchanged();
+
     switch(param) {
     case RES_MOD_TNOM:
         model->REStnom = value->rValue+CONSTCtoK;

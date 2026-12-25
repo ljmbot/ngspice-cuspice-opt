@@ -51,7 +51,9 @@ RESnoise (int mode, int operation, GENmodel *genmodel, CKTcircuit *ckt,
         ""                  /* total resistor noise */
     };
 
-    
+    /* REScurrent is read below */
+    RESsyncCurrents();
+
     for (model = firstModel; model != NULL; model = RESnextModel(model)) {
         for (inst = RESinstances(model); inst != NULL; 
                 inst = RESnextInstance(inst)) {

@@ -26,6 +26,7 @@ REStemp(GENmodel *inModel, CKTcircuit *ckt)
     RESmodel *model =  (RESmodel *)inModel;
     RESinstance *here;
 
+    RESchanged();
 
     /*  loop through all the resistor models */
     for( ; model != NULL; model = RESnextModel(model)) {
@@ -79,6 +80,8 @@ RESupdate_conduct(RESinstance *here, bool spill_warnings)
     double factor;
     double difference;
     double tc1, tc2, tce;
+
+    RESchanged();
 
     if (!here->RESresGiven) {
         if (here->RESlength * here->RESwidth * model->RESsheetRes > 0.0) {

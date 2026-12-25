@@ -230,4 +230,12 @@ typedef struct sRESmodel {       /* model structure for a resistor */
 
 extern void RESupdate_conduct(RESinstance *, bool spill_warnings);
 
+/* RESload() works on a compact copy of what it needs from the instances
+ * (resload.c).  Everything that changes the conductance, the nodes or the
+ * matrix pointers of an instance, or the list of instances, has to call
+ * RESchanged(); who reads REScurrent has to call RESsyncCurrents() first. */
+extern unsigned RESgeneration;
+extern void RESchanged(void);
+extern void RESsyncCurrents(void);
+
 #endif /*RES*/

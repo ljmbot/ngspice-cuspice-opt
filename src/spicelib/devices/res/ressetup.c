@@ -25,6 +25,8 @@ RESsetup(SMPmatrix *matrix, GENmodel *inModel, CKTcircuit*ckt, int *state)
     NG_IGNORE(state);
     NG_IGNORE(ckt);
 
+    RESchanged();
+
     /*  loop through all the resistor models */
     for( ; model != NULL; model = RESnextModel(model)) {
 

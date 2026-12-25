@@ -5,6 +5,7 @@ Author: 1985 Thomas L. Quarles
 
 extern int RESask(CKTcircuit*,GENinstance*,int,IFvalue*,IFvalue*);
 extern int RESload(GENmodel*,CKTcircuit*);
+extern int RESdelete(GENinstance*);
 extern int RESacload(GENmodel*,CKTcircuit*);
 extern int RESmodAsk(CKTcircuit*,GENmodel*,int,IFvalue*);
 extern int RESmParam(int,IFvalue*,GENmodel*);

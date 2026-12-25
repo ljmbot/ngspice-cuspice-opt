@@ -21,6 +21,8 @@ RESparam(int param, IFvalue *value, GENinstance *inst, IFvalue *select)
 
     NG_IGNORE(select);
 
+    RESchanged();
+
     if (!cp_getvar("scale", CP_REAL, &scale))
         scale = 1;
 

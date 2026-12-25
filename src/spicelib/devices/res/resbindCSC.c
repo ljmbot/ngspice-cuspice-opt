@@ -33,6 +33,8 @@ RESbindCSC (GENmodel *inModel, CKTcircuit *ckt)
     BindStruct = ckt->CKTmatrix->CKTbindStruct ;
     nz = (size_t)ckt->CKTmatrix->CKTklunz ;
 
+    RESchanged() ;
+
     /* loop through all the RES models */
     for ( ; model != NULL ; model = RESnextModel(model))
     {
@@ -57,6 +59,8 @@ RESbindCSCComplex (GENmodel *inModel, CKTcircuit *ckt)
 
     NG_IGNORE (ckt) ;
 
+    RESchanged() ;
+
     /* loop through all the RES models */
     for ( ; model != NULL ; model = RESnextModel(model))
     {
@@ -80,6 +84,8 @@ RESbindCSCComplexToReal (GENmodel *inModel, CKTcircuit *ckt)
     RESinstance *here ;
 
     NG_IGNORE (ckt) ;
+
+    RESchanged() ;
 
     /* loop through all the RES models */
     for ( ; model != NULL ; model = RESnextModel(model))
