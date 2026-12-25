@@ -17,13 +17,22 @@ INDtrunc (GENmodel *inModel, CKTcircuit *ckt, double *timeStep)
 {
     INDmodel *model = (INDmodel*)inModel ;
     INDinstance *here ;
+    int q [CKT_TERR_CHUNK] ;
+    int n = 0 ;
+
+    /* CKTterr() for every instance, in this order */
     for ( ; model!= NULL ; model = INDnextModel(model))
     {
         for (here = INDinstances(model); here != NULL ; here = INDnextInstance(here))
         {
-            CKTterr (here->INDflux, ckt, timeStep) ;
+            q [n++] = here->INDflux ;
+            if (n == CKT_TERR_CHUNK) {
+                CKTterrN (q, n, ckt, timeStep) ;
+                n = 0 ;
+            }
         }
     }
+    CKTterrN (q, n, ckt, timeStep) ;
 
     return (OK) ;
 }

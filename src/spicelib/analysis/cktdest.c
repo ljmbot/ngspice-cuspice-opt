@@ -74,6 +74,8 @@ CKTdestroy(CKTcircuit *ckt)
         ckt->CKTmatrix = NULL;
     }
     FREE(ckt->CKTbreaks);
+    CKTnodesChanged();
+
     for(node = ckt->CKTnodes; node; ) {
         nnode = node->next;
         FREE(node);

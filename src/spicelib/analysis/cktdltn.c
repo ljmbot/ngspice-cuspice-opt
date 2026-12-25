@@ -23,6 +23,8 @@ CKTdltNNum(CKTcircuit *ckt, int num)
     CKTnode *n, *prev, *node, *sprev;
     int	error;
 
+    CKTnodesChanged();
+
     if (!ckt->prev_CKTlastNode->number || num <= ckt->prev_CKTlastNode->number) {
         fprintf(stderr, "Internal Error: CKTdltNNum() removing a non device-local node, this will cause serious problems, please report this issue !\n");
         controlled_exit(EXIT_FAILURE);

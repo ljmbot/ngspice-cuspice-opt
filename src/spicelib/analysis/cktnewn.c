@@ -22,6 +22,8 @@ Author: 1985 Thomas L. Quarles
 int
 CKTnewNode(CKTcircuit *ckt, CKTnode **node, IFuid name)
 {
+    CKTnodesChanged();
+
     if(!(ckt->CKTnodes)) { /*  starting the list - allocate both ground and 1 */
         ckt->CKTnodes = TMALLOC(CKTnode, 1);
         if(ckt->CKTnodes == NULL) return(E_NOMEM);

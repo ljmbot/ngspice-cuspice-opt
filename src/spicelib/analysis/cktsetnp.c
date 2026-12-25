@@ -38,6 +38,7 @@ CKTsetNodPm(CKTcircuit *ckt, CKTnode *node, int parm, IFvalue *value, IFvalue *s
 
     case PARM_NODETYPE:
         node->type = value->iValue;
+        CKTnodesChanged();
         break;
 
     default:

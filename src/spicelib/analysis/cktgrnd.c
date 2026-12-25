@@ -19,6 +19,8 @@ Author: 1985 Thomas L. Quarles
 int
 CKTground(CKTcircuit *ckt, CKTnode **node, IFuid name)
 {
+    CKTnodesChanged();
+
     if(ckt->CKTnodes) {
         if(ckt->CKTnodes->name) {
             /*already exists - keep old name, but return it */

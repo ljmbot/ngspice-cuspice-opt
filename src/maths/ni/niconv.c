@@ -17,18 +17,62 @@ Author: 1985 Thomas L. Quarles
 extern bool ft_ngdebug;
 
 
+/* The test below needs the type of the node behind every equation, and
+ * walking the list of nodes for it on every call costs more than the test
+ * itself.  The types are therefore kept in a table, in the order of the
+ * list, for as long as nothing has touched a node list (CKTnodeGeneration)
+ * and the caller comes back with the same circuit and the same size. */
+
+static struct {
+    CKTcircuit *ckt;
+    unsigned generation;
+    int size;
+    int alloc;
+    int *type;          /* [1 .. size] */
+} nodeTypes;
+
+static const int *
+node_types(CKTcircuit *ckt, int size)
+{
+    CKTnode *node;
+    int i;
+
+    if (nodeTypes.ckt == ckt && nodeTypes.generation == CKTnodeGeneration &&
+        nodeTypes.size == size)
+        return nodeTypes.type;
+
+    if (nodeTypes.alloc < size + 1) {
+        nodeTypes.type = TREALLOC(int, nodeTypes.type, size + 1);
+        nodeTypes.alloc = size + 1;
+    }
+
+    node = ckt->CKTnodes;
+    nodeTypes.type[0] = node->type;
+    for (i = 1; i <= size; i++) {
+        node = node->next;
+        nodeTypes.type[i] = node->type;
+    }
+
+    nodeTypes.ckt = ckt;
+    nodeTypes.generation = CKTnodeGeneration;
+    nodeTypes.size = size;
+
+    return nodeTypes.type;
+}
+
+
 int
 NIconvTest(CKTcircuit *ckt)
 {
     int i; /* generic loop variable */
     int size;  /* size of the matrix */
-    CKTnode *node; /* current matrix entry */
+    const int *type; /* types of the nodes, in the order of the list */
     double old;
     double new;
     double tol;
 
-    node = ckt->CKTnodes;
     size = SMPmatSize(ckt->CKTmatrix);
+    type = node_types(ckt, size);
 #ifdef STEPDEBUG
     for (i=1;i<=size;i++) {
         new =  ckt->CKTrhs [i] ;
@@ -37,7 +81,6 @@ NIconvTest(CKTcircuit *ckt)
     }
 #endif /* STEPDEBUG */
     for (i=1;i<=size;i++) {
-        node = node->next;
         new =  ckt->CKTrhs [i] ;
         old =  ckt->CKTrhsOld [i] ;
         if (isnan(new)) {
@@ -45,7 +88,7 @@ NIconvTest(CKTcircuit *ckt)
                 fprintf(stderr, "Warning: non-convergence, node %s is nan\n", CKTnodName(ckt, i));
             return 1;
         }
-        if(node->type == SP_VOLTAGE) {
+        if(type[i] == SP_VOLTAGE) {
             tol =  ckt->CKTreltol * (MAX(fabs(old),fabs(new))) +
                     ckt->CKTvoltTol;
             if (fabs(new-old) >tol ) {
@@ -62,7 +105,7 @@ NIconvTest(CKTcircuit *ckt)
                     ckt->CKTabstol;
             if (fabs(new-old) >tol ) {
 #ifdef STEPDEBUG
-                printf(" non-convergence at node (type=%d) %s (fabs(new-old)>tol --> fabs(%g-%g)>%g)\n",node->type,CKTnodName(ckt,i),new,old,tol);
+                printf(" non-convergence at node (type=%d) %s (fabs(new-old)>tol --> fabs(%g-%g)>%g)\n",type[i],CKTnodName(ckt,i),new,old,tol);
 		printf("    reltol: %g    abstol: %g   (tol=reltol*(MAX(fabs(old),fabs(new))) + abstol)\n",ckt->CKTreltol,ckt->CKTabstol);
 #endif /* STEPDEBUG */
 		ckt->CKTtroubleNode = i;

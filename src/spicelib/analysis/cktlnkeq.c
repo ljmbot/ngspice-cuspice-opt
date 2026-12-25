@@ -15,9 +15,14 @@ Author: 1985 Thomas L. Quarles
 #include "ngspice/cktdefs.h"
 
 
+unsigned CKTnodeGeneration = 1;
+
+
 int
 CKTlinkEq(CKTcircuit *ckt, CKTnode *node)
 {
+    CKTnodesChanged();
+
     if(!(ckt->CKTnodes)) { /*  starting the list - allocate both ground and 1 */
         ckt->CKTnodes = TMALLOC(CKTnode, 1);
         if(ckt->CKTnodes == NULL) return(E_NOMEM);

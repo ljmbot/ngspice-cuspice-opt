@@ -396,6 +396,11 @@ extern int CKTic(CKTcircuit *);
 extern int CKTinit(CKTcircuit **);
 extern int CKTinst2Node(CKTcircuit *, void *, int , CKTnode **, IFuid *);
 extern int CKTlinkEq(CKTcircuit *, CKTnode *);
+
+/* Moves whenever a list of nodes or the type of a node may have changed;
+ * NIconvTest() keeps a table of the node types as long as it stands still. */
+extern unsigned CKTnodeGeneration;
+#define CKTnodesChanged()  ((void) (CKTnodeGeneration++))
 extern int CKTload(CKTcircuit *);
 extern int CKTmapNode(CKTcircuit *, CKTnode **, IFuid);
 extern int CKTmkCur(CKTcircuit  *, CKTnode **, IFuid , char *);
@@ -437,6 +442,8 @@ extern int CKTunsetup(CKTcircuit *);
 extern int CKTtemp(CKTcircuit *);
 extern char *CKTtrouble(CKTcircuit *, char *);
 extern void CKTterr(int , CKTcircuit *, double *);
+extern void CKTterrN(const int *, int , CKTcircuit *, double *);
+#define CKT_TERR_CHUNK 96       /* charges a device collects for one CKTterrN() */
 extern int CKTtrunc(CKTcircuit *, double *);
 extern int CKTtypelook(char *);
 extern int DCOaskQuest(CKTcircuit *, JOB *, int , IFvalue *);

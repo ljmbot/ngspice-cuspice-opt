@@ -18,14 +18,22 @@ CAPtrunc (GENmodel *inModel, CKTcircuit *ckt, double *timeStep)
 {
     CAPmodel *model = (CAPmodel*)inModel ;
     CAPinstance *here ;
+    int q [CKT_TERR_CHUNK] ;
+    int n = 0 ;
 
+    /* CKTterr() for every instance, in this order */
     for ( ; model != NULL ; model = CAPnextModel(model))
     {
         for (here = CAPinstances(model); here != NULL ; here = CAPnextInstance(here))
         {
-            CKTterr (here->CAPqcap, ckt, timeStep) ;
+            q [n++] = here->CAPqcap ;
+            if (n == CKT_TERR_CHUNK) {
+                CKTterrN (q, n, ckt, timeStep) ;
+                n = 0 ;
+            }
         }
     }
+    CKTterrN (q, n, ckt, timeStep) ;
 
     return (OK) ;
 }

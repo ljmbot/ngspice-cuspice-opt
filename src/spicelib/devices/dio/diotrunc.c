@@ -17,11 +17,19 @@ DIOtrunc(GENmodel *inModel, CKTcircuit *ckt, double *timeStep)
 {
     DIOmodel *model = (DIOmodel*)inModel;
     DIOinstance *here;
+    int q[CKT_TERR_CHUNK];
+    int n = 0;
 
+    /* CKTterr() for every instance, in this order */
     for( ; model != NULL; model = DIOnextModel(model)) {
         for(here=DIOinstances(model);here!=NULL;here = DIOnextInstance(here)){
-            CKTterr(here->DIOcapCharge,ckt,timeStep);
+            q[n++] = here->DIOcapCharge;
+            if (n == CKT_TERR_CHUNK) {
+                CKTterrN(q, n, ckt, timeStep);
+                n = 0;
+            }
         }
     }
+    CKTterrN(q, n, ckt, timeStep);
     return(OK);
 }
