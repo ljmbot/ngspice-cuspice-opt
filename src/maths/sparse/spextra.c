@@ -37,8 +37,8 @@ spConstMult(MatrixPtr matrix, double constant)
 
 	for (i = 1; i <= size; i++) {
 		for (e = matrix->FirstInCol[i]; e; e = e->NextInCol) {
-			e->Real *= constant;
-			e->Imag *= constant;
+			e->V->Real *= constant;
+			e->V->Imag *= constant;
 		}
 	}
 

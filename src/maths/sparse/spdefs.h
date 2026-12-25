@@ -102,7 +102,7 @@ typedef  struct
 
 /* Macro function that returns the approx absolute value of a complex
    number. */
-#define  ELEMENT_MAG(ptr)   (ABS((ptr)->Real) + ABS((ptr)->Imag))
+#define  ELEMENT_MAG(ptr)   (ABS((ptr)->V->Real) + ABS((ptr)->V->Imag))
  
 #define  CMPLX_ASSIGN_VALUE(cnum, vReal, vImag)		\
 {   (cnum).Real = vReal;	\
@@ -407,14 +407,11 @@ extern void * trealloc(const void *, size_t);
  *  It contains an entry for imaginary data.
  *
  *  >>> Structure fields:
- *  Real  (RealNumber)
- *      The real portion of the value of the element.  Real must be the first
- *      field in this structure.
- *  Imag  (RealNumber)
- *      The imaginary portion of the value of the element. If the matrix
- *      routines are not compiled to handle complex matrices, then this
- *      field does not exist.  If it exists, it must follow immediately after
- *      Real.
+ *  V  (ComplexNumber *)
+ *      The value of the element: V->Real and V->Imag.  The values are kept
+ *      apart from the element records, in the value pool (see below);
+ *      the pointers handed out by spGetElement() point to V->Real, and
+ *      V->Imag follows immediately after it.
  *  Row  (int)
  *      The row number of the element.
  *  Col  (int)
@@ -443,8 +440,7 @@ extern void * trealloc(const void *, size_t);
 
 struct  MatrixElement
 {
-    RealNumber   Real;
-    RealNumber   Imag;
+    ComplexNumber  *V;      /* the value: V->Real, V->Imag (value pool) */
     int          Row;
     int          Col;
     struct MatrixElement  *NextInRow;
@@ -456,6 +452,40 @@ struct  MatrixElement
 
 typedef  struct MatrixElement  *ElementPtr;
 typedef  ElementPtr  *ArrayOfElementPtrs;
+
+
+/*
+ *  VALUE POOL
+ *
+ *  The numerical values of the matrix elements do not live in the element
+ *  records but in a pool of (Real, Imag) pairs, 16 bytes per element instead
+ *  of the 40 bytes of a record.  The pointers that spGetElement() hands out
+ *  point into the pool.  Loading the matrix, clearing it, and the flat
+ *  factorization and solve of spflat.c therefore work on a small, dense
+ *  piece of memory, while the records with the row and column links are
+ *  only visited when the structure of the matrix is of interest.
+ *
+ *  The pool is a list of chunks.  A value never moves once it has been
+ *  handed out, and all values are released together with the matrix.
+ *
+ *  >>> Structure fields:
+ *  Next  (struct ValueChunkStruct *)
+ *      The next chunk, NULL for the last one.
+ *  Values  (ComplexNumber *)
+ *      The pairs of this chunk.
+ *  Size  (int)
+ *      Number of pairs in this chunk.
+ *  Used  (int)
+ *      Number of pairs handed out.
+ */
+
+struct ValueChunkStruct
+{
+    struct ValueChunkStruct  *Next;
+    ComplexNumber            *Values;
+    int                       Size;
+    int                       Used;
+};
 
 
 
@@ -789,11 +819,14 @@ struct  MatrixFrame
     struct FillinListNodeStruct *FirstFillinListNode;
     struct FillinListNodeStruct *LastFillinListNode;
 
+    /* the value pool */
+    struct ValueChunkStruct     *FirstValueChunk;
+    struct ValueChunkStruct     *LastValueChunk;
+
     /* flat numeric factorization and solve, see spflat.c */
     struct spFlatStruct         *Flat;        /* the recorded program, or NULL */
     int                          FlatEnable;  /* this matrix may use it */
     int                          FlatFailed;  /* building the program failed */
-    int                          FlatLU;      /* Flat holds the current factors */
 };
 
 
@@ -801,6 +834,7 @@ struct  MatrixFrame
  *  Function declarations
  */
 
+extern ComplexNumber *spcGetValue( MatrixPtr );
 extern ElementPtr spcGetElement( MatrixPtr );
 extern ElementPtr spcGetFillin( MatrixPtr );
 extern ElementPtr spcFindElementInCol( MatrixPtr, ElementPtr*, int, int, int );
@@ -813,11 +847,12 @@ extern void spcRowExchange( MatrixPtr, int, int );
 void spErrorMessage(MatrixPtr, FILE *, char *);
 
 /* spflat.c */
+#define spFLAT_NOT_HANDLED  (-1)
+#define spFLAT_DONE         (-2)
 extern void spFlatEnable( MatrixPtr );
 extern void spcFlatInvalidate( MatrixPtr );
 extern int  spcFlatFactor( MatrixPtr );
 extern int  spcFlatSolve( MatrixPtr, RealVector, RealVector );
-extern int  spcFlatClear( MatrixPtr );
 
 #endif
 

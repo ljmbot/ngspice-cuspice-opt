@@ -1176,7 +1176,7 @@ LoadGmin (SMPmatrix *eMatrix, double Gmin)
 	for (I = Matrix->Size ; I > 0 ; I--)
         {
 	    if ((diag = Diag [I]) != NULL)
-		diag->Real += Gmin ;
+		diag->V->Real += Gmin ;
 	}
     }
     return ;
@@ -1228,7 +1228,10 @@ SMPfindElt (SMPmatrix *eMatrix, int Row, int Col, int CreateIfMissing)
         Col = Matrix->ExtToIntColMap [Col] ;
         Element = Matrix->FirstInCol [Col] ;
         Element = spcFindElementInCol (Matrix, &Element, Row, Col, CreateIfMissing) ;
-        return (SMPelement *)Element ;
+        /* the callers want a pointer to the value (value pool) */
+        if (Element == NULL)
+            return NULL ;
+        return (SMPelement *) &Element->V->Real ;
     }
 #else
     MatrixPtr Matrix = eMatrix->SPmatrix ;
@@ -1240,7 +1243,10 @@ SMPfindElt (SMPmatrix *eMatrix, int Row, int Col, int CreateIfMissing)
     Col = Matrix->ExtToIntColMap [Col] ;
     Element = Matrix->FirstInCol [Col] ;
     Element = spcFindElementInCol (Matrix, &Element, Row, Col, CreateIfMissing) ;
-    return (SMPelement *)Element ;
+    /* the callers want a pointer to the value (value pool) */
+    if (Element == NULL)
+        return NULL ;
+    return (SMPelement *) &Element->V->Real ;
 #endif
 
 }
@@ -1270,8 +1276,8 @@ SMPcZeroCol (SMPmatrix *eMatrix, int Col)
     } else {
         for (Element = Matrix->FirstInCol [Col] ; Element != NULL ; Element = Element->NextInCol)
         {
-            Element->Real = 0.0 ;
-            Element->Imag = 0.0 ;
+            Element->V->Real = 0.0 ;
+            Element->V->Imag = 0.0 ;
         }
         return spError (Matrix) ;
     }
@@ -1304,8 +1310,8 @@ SMPcAddCol (SMPmatrix *eMatrix, int Accum_Col, int Addend_Col)
         {
 	    Accum = spcCreateElement (Matrix, Addend->Row, Accum_Col, Prev, 0) ;
 	}
-	Accum->Real += Addend->Real ;
-	Accum->Imag += Addend->Imag ;
+	Accum->V->Real += Addend->V->Real ;
+	Accum->V->Imag += Addend->V->Imag ;
 	Addend = Addend->NextInCol ;
     }
 
@@ -1330,13 +1336,13 @@ SMPzeroRow (SMPmatrix *eMatrix, int Row)
     {
 	for (Element = Matrix->FirstInRow[Row] ; Element != NULL; Element = Element->NextInRow)
 	{
-	    Element->Real = 0.0 ;
-	    Element->Imag = 0.0 ;
+	    Element->V->Real = 0.0 ;
+	    Element->V->Imag = 0.0 ;
 	}
     } else {
 	for (Element = Matrix->FirstInRow [Row] ; Element != NULL ; Element = Element->NextInRow)
 	{
-	    Element->Real = 0.0 ;
+	    Element->V->Real = 0.0 ;
 	}
     }
 

@@ -296,7 +296,7 @@ spPrint(MatrixPtr Matrix, int PrintReordered, int Data, int Header)
                 {
 		    /* Case where element exists */
 		    if (Data)
-                        printf(" %9.3g", pElement->Real);
+                        printf(" %9.3g", pElement->V->Real);
                     else
                         putchar('x');
 
@@ -327,7 +327,7 @@ spPrint(MatrixPtr Matrix, int PrintReordered, int Data, int Header)
 		    if (pImagElements[J - StartCol] != NULL)
                     {
 			printf(" %8.2gj",
-                               pImagElements[J-StartCol]->Imag);
+                               pImagElements[J-StartCol]->V->Imag);
                     }
                     else printf("          ");
                 }
@@ -518,7 +518,7 @@ spFileMatrix(MatrixPtr Matrix, char *File, char *Label, int Reordered,
                 }
                 Err = fprintf
 		    (   pMatrixFile,"%d\t%d\t%-.15g\t%-.15g\n",
-			Row, Col, pElement->Real, pElement->Imag
+			Row, Col, pElement->V->Real, pElement->V->Imag
 			);
                 if (Err < 0) return 0;
                 pElement = pElement->NextInCol;
@@ -541,7 +541,7 @@ spFileMatrix(MatrixPtr Matrix, char *File, char *Label, int Reordered,
                 Col = Matrix->IntToExtColMap[I];
                 Err = fprintf
 		    (   pMatrixFile,"%d\t%d\t%-.15g\n",
-			Row, Col, pElement->Real
+			Row, Col, pElement->V->Real
 			);
                 if (Err < 0) return 0;
                 pElement = pElement->NextInCol;

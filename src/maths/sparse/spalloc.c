@@ -175,7 +175,6 @@ spCreate(int Size, int Complex, int *pError)
     Matrix->Flat = NULL;
     Matrix->FlatEnable = NO;
     Matrix->FlatFailed = NO;
-    Matrix->FlatLU = NO;
     Matrix->SingularCol = 0;
     Matrix->SingularRow = 0;
     Matrix->Size = Size;
@@ -200,13 +199,18 @@ spCreate(int Size, int Complex, int *pError)
     Matrix->RecordsRemaining = 0;
     Matrix->ElementsRemaining = 0;
     Matrix->FillinsRemaining = 0;
+    Matrix->FirstValueChunk = NULL;
+    Matrix->LastValueChunk = NULL;
+    Matrix->TrashCan.V = NULL;
 
     RecordAllocation( Matrix, Matrix );
     if (Matrix->Error == spNO_MEMORY) goto MemoryError;
 
-    /* Take out the trash. */
-    Matrix->TrashCan.Real = 0.0;
-    Matrix->TrashCan.Imag = 0.0;
+    /* Take out the trash.  Its value is the first one of the value pool. */
+    if ((Matrix->TrashCan.V = spcGetValue( Matrix )) == NULL)
+        goto MemoryError;
+    Matrix->TrashCan.V->Real = 0.0;
+    Matrix->TrashCan.V->Imag = 0.0;
     Matrix->TrashCan.Row = 0;
     Matrix->TrashCan.Col = 0;
     Matrix->TrashCan.NextInRow = NULL;
@@ -311,10 +315,79 @@ spCreate(int Size, int Complex, int *pError)
  *  spNO_MEMORY
  */
 
+/*
+ *  VALUE ALLOCATION
+ *
+ *  Hands out the storage for the value of one matrix element: a (Real,
+ *  Imag) pair from the value pool, set to zero.  The pool grows in chunks;
+ *  a value never moves, so pointers to it stay valid for the life of the
+ *  matrix.
+ *
+ *  >>> Returned:
+ *  A pointer to the pair, NULL if there is no memory.
+ *
+ *  >>> Possible errors:
+ *  spNO_MEMORY
+ */
+
+#define  FIRST_VALUE_CHUNK      1024
+#define  LARGEST_VALUE_CHUNK    (1 << 20)
+
+ComplexNumber *
+spcGetValue(MatrixPtr Matrix)
+{
+    struct ValueChunkStruct  *pChunk = Matrix->LastValueChunk;
+    ComplexNumber  *pValue;
+
+    /* Begin `spcGetValue'. */
+
+    if (pChunk == NULL || pChunk->Used == pChunk->Size) {
+        struct ValueChunkStruct  *pNew;
+        int  Size;
+
+        if (pChunk == NULL)
+            Size = FIRST_VALUE_CHUNK;
+        else
+            Size = MIN( 2 * pChunk->Size, LARGEST_VALUE_CHUNK );
+
+        pNew = SP_MALLOC(struct ValueChunkStruct, 1);
+        RecordAllocation( Matrix, pNew );
+        if (Matrix->Error == spNO_MEMORY) return NULL;
+
+        pNew->Values = SP_MALLOC(ComplexNumber, Size);
+        RecordAllocation( Matrix, pNew->Values );
+        if (Matrix->Error == spNO_MEMORY) return NULL;
+
+        pNew->Size = Size;
+        pNew->Used = 0;
+        pNew->Next = NULL;
+
+        if (pChunk == NULL)
+            Matrix->FirstValueChunk = pNew;
+        else
+            pChunk->Next = pNew;
+        Matrix->LastValueChunk = pChunk = pNew;
+    }
+
+    pValue = &pChunk->Values[pChunk->Used++];
+    pValue->Real = 0.0;
+    pValue->Imag = 0.0;
+
+    return pValue;
+}
+
+
+
+
+
+
+
+
 ElementPtr
 spcGetElement(MatrixPtr Matrix)
 {
     ElementPtr  pElements;
+    ElementPtr  pElement;
 
     /* Begin `spcGetElement'. */
 
@@ -363,7 +436,12 @@ spcGetElement(MatrixPtr Matrix)
 
     /* Update Element counter and return pointer to Element. */
     Matrix->ElementsRemaining--;
-    return Matrix->NextAvailElement++;
+    pElement = Matrix->NextAvailElement++;
+
+    /* Every element owns a value in the value pool. */
+    if ((pElement->V = spcGetValue( Matrix )) == NULL) return NULL;
+
+    return pElement;
 
 }
 
@@ -479,6 +557,8 @@ InitializeElementBlocks(MatrixPtr Matrix, int InitialNumberOfElements,
 ElementPtr
 spcGetFillin(MatrixPtr Matrix)
 {
+    ElementPtr  pFillin;
+
     /* Begin `spcGetFillin'. */
 
 #if !STRIP || LINT
@@ -518,7 +598,12 @@ spcGetFillin(MatrixPtr Matrix)
 
     /* Update Fill-in counter and return pointer to Fill-in. */
     Matrix->FillinsRemaining--;
-    return Matrix->NextAvailFillin++;
+    pFillin = Matrix->NextAvailFillin++;
+
+    /* Every element owns a value in the value pool. */
+    if ((pFillin->V = spcGetValue( Matrix )) == NULL) return NULL;
+
+    return pFillin;
 }
 
 

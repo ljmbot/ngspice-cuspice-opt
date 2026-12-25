@@ -30,7 +30,7 @@ WriteCol_original (MatrixPtr Matrix, int Col, spREAL *CSC_Element, spREAL *CSC_E
     current = Matrix->FirstInCol [Col] ;
 
     while (current != NULL) {
-        BindSparseCSC [i].Sparse = (double *)current ;
+        BindSparseCSC [i].Sparse = &current->V->Real ;
         BindSparseCSC [i].CSC = &(CSC_Element [i]) ;
         BindSparseCSC [i].CSC_Complex = &(CSC_Element_Complex [2 * i]) ;
         CSC_Row [i] = (current->Row) - 1 ;
@@ -55,10 +55,10 @@ WriteCol_original_dump (MatrixPtr Matrix, int Col, spREAL *CSC_Element, int *CSC
     {
         if (complex)
         {
-            CSC_Element [2 * i] = current->Real ;
-            CSC_Element [2 * i + 1] = current->Imag ;
+            CSC_Element [2 * i] = current->V->Real ;
+            CSC_Element [2 * i + 1] = current->V->Imag ;
         } else {
-            CSC_Element [i] = current->Real ;
+            CSC_Element [i] = current->V->Real ;
         }
         CSC_Row [i] = (current->Row) - 1 ;
         i++ ;

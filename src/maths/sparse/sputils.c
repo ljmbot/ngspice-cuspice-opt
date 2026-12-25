@@ -252,13 +252,13 @@ CountTwins( MatrixPtr Matrix, int Col, ElementPtr *ppTwin1, ElementPtr *ppTwin2 
     pTwin1 = Matrix->FirstInCol[Col];
     while (pTwin1 != NULL)
     {
-	if (ABS(pTwin1->Real) == 1.0)
+	if (ABS(pTwin1->V->Real) == 1.0)
         {
 	    Row = pTwin1->Row;
             pTwin2 = Matrix->FirstInCol[Row];
             while ((pTwin2 != NULL) && (pTwin2->Row != Col))
                 pTwin2 = pTwin2->NextInCol;
-            if ((pTwin2 != NULL) && (ABS(pTwin2->Real) == 1.0))
+            if ((pTwin2 != NULL) && (ABS(pTwin2->V->Real) == 1.0))
             {
 		/* Found symmetric twins. */
                 if (++Twins >= 2) return Twins;
@@ -397,7 +397,7 @@ spScale(MatrixPtr Matrix, RealVector RHS_ScaleFactors, RealVector SolutionScaleF
 
             while (pElement != NULL)
             {
-		pElement->Real *= ScaleFactor;
+		pElement->V->Real *= ScaleFactor;
                 pElement = pElement->NextInRow;
             }
         }
@@ -413,7 +413,7 @@ spScale(MatrixPtr Matrix, RealVector RHS_ScaleFactors, RealVector SolutionScaleF
 
             while (pElement != NULL)
             {
-		pElement->Real *= ScaleFactor;
+		pElement->V->Real *= ScaleFactor;
                 pElement = pElement->NextInCol;
             }
         }
@@ -511,8 +511,8 @@ MatrixPtr  Matrix;
 
             while (pElement != NULL)
             {
-		pElement->Real *= ScaleFactor;
-                pElement->Imag *= ScaleFactor;
+		pElement->V->Real *= ScaleFactor;
+                pElement->V->Imag *= ScaleFactor;
                 pElement = pElement->NextInRow;
             }
         }
@@ -528,8 +528,8 @@ MatrixPtr  Matrix;
 
             while (pElement != NULL)
             {
-		pElement->Real *= ScaleFactor;
-                pElement->Imag *= ScaleFactor;
+		pElement->V->Real *= ScaleFactor;
+                pElement->V->Imag *= ScaleFactor;
                 pElement = pElement->NextInCol;
             }
         }
@@ -605,7 +605,7 @@ spMultiply(MatrixPtr Matrix, RealVector RHS, RealVector Solution,
 
         while (pElement != NULL)
         {
-	    Sum += pElement->Real * Vector[pElement->Col];
+	    Sum += pElement->V->Real * Vector[pElement->Col];
             pElement = pElement->NextInRow;
         }
         RHS[*pExtOrder--] = Sum;
@@ -672,7 +672,7 @@ ComplexMatrixMultiply( MatrixPtr Matrix, RealVector RHS, RealVector Solution , R
         while (pElement != NULL)
         {
 	    /* Cmplx expression : Sum += Element * Vector[Col] */
-            CMPLX_MULT_ADD_ASSIGN( Sum, *pElement, Vector[pElement->Col] );
+            CMPLX_MULT_ADD_ASSIGN( Sum, *pElement->V, Vector[pElement->Col] );
             pElement = pElement->NextInRow;
         }
 
@@ -748,7 +748,7 @@ spMultTransposed(MatrixPtr Matrix, RealVector RHS, RealVector Solution,
 
         while (pElement != NULL)
         {
-	    Sum += pElement->Real * Vector[pElement->Row];
+	    Sum += pElement->V->Real * Vector[pElement->Row];
             pElement = pElement->NextInCol;
         }
         RHS[*pExtOrder--] = Sum;
@@ -815,7 +815,7 @@ ComplexTransposedMatrixMultiply( MatrixPtr Matrix, RealVector RHS, RealVector So
         while (pElement != NULL)
         {
 	    /* Cmplx expression : Sum += Element * Vector[Row] */
-            CMPLX_MULT_ADD_ASSIGN( Sum, *pElement, Vector[pElement->Row] );
+            CMPLX_MULT_ADD_ASSIGN( Sum, *pElement->V, Vector[pElement->Row] );
             pElement = pElement->NextInCol;
         }
 
@@ -905,7 +905,7 @@ spDeterminant(MatrixPtr Matrix, int *pExponent, RealNumber *pDeterminant,
 
         while (++I <= Size)
         {
-	    CMPLX_RECIPROCAL( Pivot, *Matrix->Diag[I] );
+	    CMPLX_RECIPROCAL( Pivot, *Matrix->Diag[I]->V );
             CMPLX_MULT_ASSIGN( cDeterminant, Pivot );
 
 	    /* Scale Determinant. */
@@ -961,7 +961,7 @@ spDeterminant(MatrixPtr Matrix, int *pExponent, RealNumber *pDeterminant,
 
         while (++I <= Size)
         {
-	    *pDeterminant /= Matrix->Diag[I]->Real;
+	    *pDeterminant /= Matrix->Diag[I]->V->Real;
 
 	    /* Scale Determinant. */
             if (*pDeterminant != 0.0)
@@ -1437,16 +1437,16 @@ spCondition(MatrixPtr Matrix, RealNumber NormOfMatrix, int *pError)
     {
 	pPivot = Matrix->Diag[I];
         if (T[I] < 0.0) Em = -E; else Em = E;
-        Wm = (Em + T[I]) * pPivot->Real;
+        Wm = (Em + T[I]) * pPivot->V->Real;
         if (ABS(Wm) > SLACK)
         {
 	    ScaleFactor = 1.0 / MAX( SQR( SLACK ), ABS(Wm) );
             for (K = Size; K > 0; K--) T[K] *= ScaleFactor;
             E *= ScaleFactor;
             Em *= ScaleFactor;
-            Wm = (Em + T[I]) * pPivot->Real;
+            Wm = (Em + T[I]) * pPivot->V->Real;
         }
-        Wp = (T[I] - Em) * pPivot->Real;
+        Wp = (T[I] - Em) * pPivot->V->Real;
         ASp = ABS(T[I] - Em);
         ASm = ABS(Em + T[I]);
 
@@ -1456,8 +1456,8 @@ spCondition(MatrixPtr Matrix, RealNumber NormOfMatrix, int *pError)
         while (pElement != NULL)
         {
 	    Row = pElement->Row;
-            Tm[Row] = T[Row] - (Wm * pElement->Real);
-            T[Row] -= (Wp * pElement->Real);
+            Tm[Row] = T[Row] - (Wm * pElement->V->Real);
+            T[Row] -= (Wp * pElement->V->Real);
             ASp += ABS(T[Row]);
             ASm += ABS(Tm[Row]);
             pElement = pElement->NextInCol;
@@ -1494,7 +1494,7 @@ spCondition(MatrixPtr Matrix, RealNumber NormOfMatrix, int *pError)
 	pElement = Matrix->Diag[I]->NextInRow;
         while (pElement != NULL)
         {
-	    T[I] -= pElement->Real * T[pElement->Col];
+	    T[I] -= pElement->V->Real * T[pElement->Col];
             pElement = pElement->NextInRow;
         }
         if (ABS(T[I]) > SLACK)
@@ -1532,7 +1532,7 @@ spCondition(MatrixPtr Matrix, RealNumber NormOfMatrix, int *pError)
 	pElement = Matrix->Diag[I]->NextInRow;
         while (pElement != NULL)
         {
-	    T[pElement->Col] -= T[I] * pElement->Real;
+	    T[pElement->Col] -= T[I] * pElement->V->Real;
             pElement = pElement->NextInRow;
         }
         if (ABS(T[I]) > SLACK)
@@ -1559,10 +1559,10 @@ spCondition(MatrixPtr Matrix, RealNumber NormOfMatrix, int *pError)
         pElement = pPivot->NextInCol;
         while (pElement != NULL)
         {
-	    T[I] -= pElement->Real * T[pElement->Row];
+	    T[I] -= pElement->V->Real * T[pElement->Row];
             pElement = pElement->NextInCol;
         }
-        T[I] *= pPivot->Real;
+        T[I] *= pPivot->V->Real;
         if (ABS(T[I]) > SLACK)
         {
 	    ScaleFactor = 1.0 / MAX( SQR( SLACK ), ABS(T[I]) );
@@ -1650,7 +1650,7 @@ int *pError;
         Wm = T[I];
         Wm.Real += Em;
         ASm = CMPLX_1_NORM( Wm );
-        CMPLX_MULT_ASSIGN( Wm, *pPivot );
+        CMPLX_MULT_ASSIGN( Wm, *pPivot->V );
         if (CMPLX_1_NORM(Wm) > SLACK)
         {
 	    ScaleFactor = 1.0 / MAX( SQR( SLACK ), CMPLX_1_NORM(Wm) );
@@ -1663,7 +1663,7 @@ int *pError;
         Wp = T[I];
         Wp.Real -= Em;
         ASp = CMPLX_1_NORM( Wp );
-        CMPLX_MULT_ASSIGN( Wp, *pPivot );
+        CMPLX_MULT_ASSIGN( Wp, *pPivot->V );
 
 	/* Update T for both values of W, minus value is placed in Tm. */
         pElement = pPivot->NextInCol;
@@ -1671,9 +1671,9 @@ int *pError;
         {
 	    Row = pElement->Row;
             /* Cmplx expr: Tm[Row] = T[Row] - (Wp * *pElement). */
-            CMPLX_MULT_SUBT( Tm[Row], Wm, *pElement, T[Row] );
+            CMPLX_MULT_SUBT( Tm[Row], Wm, *pElement->V, T[Row] );
             /* Cmplx expr: T[Row] -= Wp * *pElement. */
-            CMPLX_MULT_SUBT_ASSIGN( T[Row], Wm, *pElement );
+            CMPLX_MULT_SUBT_ASSIGN( T[Row], Wm, *pElement->V );
             ASp += CMPLX_1_NORM(T[Row]);
             ASm += CMPLX_1_NORM(Tm[Row]);
             pElement = pElement->NextInCol;
@@ -1711,7 +1711,7 @@ int *pError;
         while (pElement != NULL)
         {
 	    /* Cmplx expr: T[I] -= T[pElement->Col] * *pElement. */
-            CMPLX_MULT_SUBT_ASSIGN( T[I], T[pElement->Col], *pElement );
+            CMPLX_MULT_SUBT_ASSIGN( T[I], T[pElement->Col], *pElement->V );
             pElement = pElement->NextInRow;
         }
         if (CMPLX_1_NORM(T[I]) > SLACK)
@@ -1747,7 +1747,7 @@ int *pError;
         while (pElement != NULL)
         {
 	    /* Cmplx expr: T[pElement->Col] -= T[I] * *pElement. */
-            CMPLX_MULT_SUBT_ASSIGN( T[pElement->Col], T[I], *pElement );
+            CMPLX_MULT_SUBT_ASSIGN( T[pElement->Col], T[I], *pElement->V );
             pElement = pElement->NextInRow;
         }
         if (CMPLX_1_NORM(T[I]) > SLACK)
@@ -1776,10 +1776,10 @@ int *pError;
         while (pElement != NULL)
         {
 	    /* Cmplx expr: T[I] -= T[pElement->Row] * *pElement. */
-            CMPLX_MULT_SUBT_ASSIGN( T[I], T[pElement->Row], *pElement );
+            CMPLX_MULT_SUBT_ASSIGN( T[I], T[pElement->Row], *pElement->V );
             pElement = pElement->NextInCol;
         }
-        CMPLX_MULT_ASSIGN( T[I], *pPivot );
+        CMPLX_MULT_ASSIGN( T[I], *pPivot->V );
         if (CMPLX_1_NORM(T[I]) > SLACK)
         {
 	    ScaleFactor = 1.0 / MAX( SQR( SLACK ), CMPLX_1_NORM(T[I]) );
@@ -1839,7 +1839,7 @@ spNorm(MatrixPtr Matrix)
             AbsRowSum = 0.0;
             while (pElement != NULL)
             {
-		AbsRowSum += ABS( pElement->Real );
+		AbsRowSum += ABS( pElement->V->Real );
                 pElement = pElement->NextInRow;
             }
             if (Max < AbsRowSum) Max = AbsRowSum;
@@ -1853,7 +1853,7 @@ spNorm(MatrixPtr Matrix)
             AbsRowSum = 0.0;
             while (pElement != NULL)
             {
-		AbsRowSum += CMPLX_1_NORM( *pElement );
+		AbsRowSum += CMPLX_1_NORM( *pElement->V );
                 pElement = pElement->NextInRow;
             }
             if (Max < AbsRowSum) Max = AbsRowSum;
@@ -1959,13 +1959,13 @@ spLargestElement(MatrixPtr Matrix)
 	    pDiag = Matrix->Diag[I];
 
 	    /* Lower triangular matrix. */
-            Pivot = 1.0 / pDiag->Real;
+            Pivot = 1.0 / pDiag->V->Real;
             Mag = ABS( Pivot );
             if (Mag > MaxRow) MaxRow = Mag;
             pElement = Matrix->FirstInRow[I];
             while (pElement != pDiag)
             {
-		Mag = ABS( pElement->Real );
+		Mag = ABS( pElement->V->Real );
                 if (Mag > MaxRow) MaxRow = Mag;
                 pElement = pElement->NextInRow;
             }
@@ -1975,7 +1975,7 @@ spLargestElement(MatrixPtr Matrix)
             AbsColSum = 1.0;  /* Diagonal of U is unity. */
             while (pElement != pDiag)
             {
-		AbsColSum += ABS( pElement->Real );
+		AbsColSum += ABS( pElement->V->Real );
                 pElement = pElement->NextInCol;
             }
             if (AbsColSum > MaxCol) MaxCol = AbsColSum;
@@ -1988,7 +1988,7 @@ spLargestElement(MatrixPtr Matrix)
 	    pElement = Matrix->FirstInCol[I];
             while (pElement != NULL)
             {
-		Mag = ABS( pElement->Real );
+		Mag = ABS( pElement->V->Real );
                 if (Mag > Max) Max = Mag;
                 pElement = pElement->NextInCol;
             }
@@ -2006,13 +2006,13 @@ spLargestElement(MatrixPtr Matrix)
 	    pDiag = Matrix->Diag[I];
 
 	    /* Lower triangular matrix. */
-            CMPLX_RECIPROCAL( cPivot, *pDiag );
+            CMPLX_RECIPROCAL( cPivot, *pDiag->V );
             Mag = CMPLX_1_NORM( cPivot );
             if (Mag > MaxRow) MaxRow = Mag;
             pElement = Matrix->FirstInRow[I];
             while (pElement != pDiag)
             {
-		Mag = CMPLX_1_NORM( *pElement );
+		Mag = CMPLX_1_NORM( *pElement->V );
                 if (Mag > MaxRow) MaxRow = Mag;
                 pElement = pElement->NextInRow;
             }
@@ -2022,7 +2022,7 @@ spLargestElement(MatrixPtr Matrix)
             AbsColSum = 1.0;  /* Diagonal of U is unity. */
             while (pElement != pDiag)
             {
-		AbsColSum += CMPLX_1_NORM( *pElement );
+		AbsColSum += CMPLX_1_NORM( *pElement->V );
                 pElement = pElement->NextInCol;
             }
             if (AbsColSum > MaxCol) MaxCol = AbsColSum;
@@ -2035,7 +2035,7 @@ spLargestElement(MatrixPtr Matrix)
 	    pElement = Matrix->FirstInCol[I];
             while (pElement != NULL)
             {
-		Mag = CMPLX_1_NORM( *pElement );
+		Mag = CMPLX_1_NORM( *pElement->V );
                 if (Mag > Max) Max = Mag;
                 pElement = pElement->NextInCol;
             }

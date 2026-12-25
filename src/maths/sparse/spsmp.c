@@ -437,7 +437,7 @@ LoadGmin(SMPmatrix *eMatrix, double Gmin)
 	Diag = Matrix->Diag;
 	for (I = Matrix->Size; I > 0; I--) {
 	    if ((diag = Diag[I]) != NULL)
-		diag->Real += Gmin;
+		diag->V->Real += Gmin;
 	}
     }
     return;
@@ -467,7 +467,12 @@ SMPfindElt(SMPmatrix *eMatrix, int Row, int Col, int CreateIfMissing)
     Col = Matrix->ExtToIntColMap[Col];
     Element = Matrix->FirstInCol[Col];
     Element = spcFindElementInCol(Matrix, &Element, Row, Col, CreateIfMissing);
-    return (SMPelement *)Element;
+
+    /* The callers use the result as a pointer to the value of the element
+     * (they cast it to double *), which lives in the value pool. */
+    if (Element == NULL)
+        return NULL;
+    return (SMPelement *) &Element->V->Real;
 }
 
 /* XXX The following should probably be implemented in spUtils */
@@ -487,8 +492,8 @@ SMPcZeroCol(SMPmatrix *eMatrix, int Col)
 	Element != NULL;
 	Element = Element->NextInCol)
     {
-	Element->Real = 0.0;
-	Element->Imag = 0.0;
+	Element->V->Real = 0.0;
+	Element->V->Imag = 0.0;
     }
 
     return spError( Matrix );
@@ -518,8 +523,8 @@ SMPcAddCol(SMPmatrix *eMatrix, int Accum_Col, int Addend_Col)
 	if (!Accum || Accum->Row > Addend->Row) {
 	    Accum = spcCreateElement(Matrix, Addend->Row, Accum_Col, Prev, 0);
 	}
-	Accum->Real += Addend->Real;
-	Accum->Imag += Addend->Imag;
+	Accum->V->Real += Addend->V->Real;
+	Accum->V->Imag += Addend->V->Imag;
 	Addend = Addend->NextInCol;
     }
 
@@ -545,15 +550,15 @@ SMPzeroRow(SMPmatrix *eMatrix, int Row)
 	    Element != NULL;
 	    Element = Element->NextInRow)
 	{
-	    Element->Real = 0.0;
-	    Element->Imag = 0.0;
+	    Element->V->Real = 0.0;
+	    Element->V->Imag = 0.0;
 	}
     } else {
 	for (Element = Matrix->FirstInRow[Row];
 	    Element != NULL;
 	    Element = Element->NextInRow)
 	{
-	    Element->Real = 0.0;
+	    Element->V->Real = 0.0;
 	}
     }
 

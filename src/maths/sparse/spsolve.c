@@ -142,8 +142,9 @@ spSolve(MatrixPtr Matrix, RealVector RHS, RealVector Solution,
         return;
     }
 
-    /* factored by spcFlatFactor(): replay the solve on contiguous storage */
-    if (Matrix->FlatLU && spcFlatSolve( Matrix, RHS, Solution ))
+    /* replay the recorded operation sequence directly on the value pool
+     * (spflat.c): same arithmetic, same order, identical solution */
+    if (Matrix->FlatEnable && spcFlatSolve( Matrix, RHS, Solution ))
         return;
 
     Intermediate = Matrix->Intermediate;
@@ -162,12 +163,12 @@ spSolve(MatrixPtr Matrix, RealVector RHS, RealVector Solution,
         if ((Temp = Intermediate[I]) != 0.0)
         {
 	    pPivot = Matrix->Diag[I];
-            Intermediate[I] = (Temp *= pPivot->Real);
+            Intermediate[I] = (Temp *= pPivot->V->Real);
 
             pElement = pPivot->NextInCol;
             while (pElement != NULL)
             {
-		Intermediate[pElement->Row] -= Temp * pElement->Real;
+		Intermediate[pElement->Row] -= Temp * pElement->V->Real;
                 pElement = pElement->NextInCol;
             }
         }
@@ -180,7 +181,7 @@ spSolve(MatrixPtr Matrix, RealVector RHS, RealVector Solution,
         pElement = Matrix->Diag[I]->NextInRow;
         while (pElement != NULL)
         {
-	    Temp -= pElement->Real * Intermediate[pElement->Col];
+	    Temp -= pElement->V->Real * Intermediate[pElement->Col];
             pElement = pElement->NextInRow;
         }
         Intermediate[I] = Temp;
@@ -292,14 +293,14 @@ SolveComplexMatrix( MatrixPtr Matrix, RealVector RHS, RealVector Solution , Real
         {
 	    pPivot = Matrix->Diag[I];
 	    /* Cmplx expr: Temp *= (1.0 / Pivot). */
-            CMPLX_MULT_ASSIGN(Temp, *pPivot);
+            CMPLX_MULT_ASSIGN(Temp, *pPivot->V);
             Intermediate[I] = Temp;
             pElement = pPivot->NextInCol;
             while (pElement != NULL)
             {
 		/* Cmplx expr: Intermediate[Element->Row] -= Temp * *Element. */
                 CMPLX_MULT_SUBT_ASSIGN(Intermediate[pElement->Row],
-                                       Temp, *pElement);
+                                       Temp, *pElement->V);
                 pElement = pElement->NextInCol;
             }
         }
@@ -314,7 +315,7 @@ SolveComplexMatrix( MatrixPtr Matrix, RealVector RHS, RealVector Solution , Real
         while (pElement != NULL)
         {
 	    /* Cmplx expr: Temp -= *Element * Intermediate[Element->Col]. */
-            CMPLX_MULT_SUBT_ASSIGN(Temp, *pElement,Intermediate[pElement->Col]);
+            CMPLX_MULT_SUBT_ASSIGN(Temp, *pElement->V,Intermediate[pElement->Col]);
             pElement = pElement->NextInRow;
         }
         Intermediate[I] = Temp;
@@ -439,7 +440,7 @@ spSolveTransposed(MatrixPtr Matrix, RealVector RHS, RealVector Solution,
 	    pElement = Matrix->Diag[I]->NextInRow;
             while (pElement != NULL)
             {
-		Intermediate[pElement->Col] -= Temp * pElement->Real;
+		Intermediate[pElement->Col] -= Temp * pElement->V->Real;
                 pElement = pElement->NextInRow;
             }
 
@@ -454,10 +455,10 @@ spSolveTransposed(MatrixPtr Matrix, RealVector RHS, RealVector Solution,
         pElement = pPivot->NextInCol;
         while (pElement != NULL)
         {
-	    Temp -= pElement->Real * Intermediate[pElement->Row];
+	    Temp -= pElement->V->Real * Intermediate[pElement->Row];
             pElement = pElement->NextInCol;
         }
-        Intermediate[I] = Temp * pPivot->Real;
+        Intermediate[I] = Temp * pPivot->V->Real;
     }
 
     /* Unscramble Intermediate vector while placing data in to
@@ -569,7 +570,7 @@ SolveComplexTransposedMatrix(MatrixPtr Matrix, RealVector RHS, RealVector Soluti
             {
 		/* Cmplx expr: Intermediate[Element->Col] -= Temp * *Element. */
                 CMPLX_MULT_SUBT_ASSIGN( Intermediate[pElement->Col],
-                                        Temp, *pElement);
+                                        Temp, *pElement->V);
                 pElement = pElement->NextInRow;
             }
         }
@@ -585,12 +586,12 @@ SolveComplexTransposedMatrix(MatrixPtr Matrix, RealVector RHS, RealVector Soluti
         while (pElement != NULL)
         {
 	    /* Cmplx expr: Temp -= Intermediate[Element->Row] * *Element. */
-            CMPLX_MULT_SUBT_ASSIGN(Temp,Intermediate[pElement->Row],*pElement);
+            CMPLX_MULT_SUBT_ASSIGN(Temp,Intermediate[pElement->Row],*pElement->V);
 
             pElement = pElement->NextInCol;
         }
 	/* Cmplx expr: Intermediate = Temp * (1.0 / *pPivot). */
-        CMPLX_MULT(Intermediate[I], Temp, *pPivot);
+        CMPLX_MULT(Intermediate[I], Temp, *pPivot->V);
     }
 
     /* Unscramble Intermediate vector while placing data in to

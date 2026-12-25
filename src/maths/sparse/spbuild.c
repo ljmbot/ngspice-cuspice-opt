@@ -58,6 +58,7 @@
  *     Matrix type and macro definitions for the sparse matrix routines.
  */
 #include <assert.h>
+#include <string.h>
 
 #define spINSIDE_SPARSE
 #include "spconfig.h"
@@ -96,47 +97,17 @@ static void ExpandTranslationArrays( MatrixPtr, int );
 void
 spClear(MatrixPtr Matrix)
 {
-     ElementPtr  pElement;
-     int  I;
+    struct ValueChunkStruct  *pChunk;
 
     /* Begin `spClear'. */
     assert( IS_SPARSE( Matrix ) );
 
-    /* Clear matrix. */
-    if (Matrix->PreviousMatrixWasComplex || Matrix->Complex)
-    {
-	for (I = Matrix->Size; I > 0; I--)
-	{
-	    pElement = Matrix->FirstInCol[I];
-	    while (pElement != NULL)
-	    {
-		pElement->Real = 0.0;
-		pElement->Imag = 0.0;
-		pElement = pElement->NextInCol;
-	    }
-	}
-    }
-    else if (Matrix->Flat != NULL && spcFlatClear( Matrix ))
-    {
-	/* all real parts cleared through the slot table of spflat.c */
-    }
-    else
-    {
-	for (I = Matrix->Size; I > 0; I--)
-	{
-	    pElement = Matrix->FirstInCol[I];
-	    while (pElement != NULL)
-	    {
-		pElement->Real = 0.0;
-		pElement = pElement->NextInCol;
-	    }
-	}
-    }
-    Matrix->FlatLU = NO;
-
-    /* Empty the trash. */
-    Matrix->TrashCan.Real = 0.0;
-    Matrix->TrashCan.Imag = 0.0;
+    /* Clear matrix: all values live in the value pool.  This clears the
+     * real and the imaginary parts in any case (the original code left the
+     * imaginary parts alone as long as the matrix was not complex -- they
+     * are zero then) and empties the trash can, which is part of the pool. */
+    for (pChunk = Matrix->FirstValueChunk; pChunk != NULL; pChunk = pChunk->Next)
+        memset( pChunk->Values, 0, (size_t) pChunk->Used * sizeof(ComplexNumber) );
 
     Matrix->Error = spOKAY;
     Matrix->Factored = NO;
@@ -193,7 +164,7 @@ ElementPtr pElement;
     assert( IS_SPARSE( Matrix ) && Row >= 0 && Col >= 0 );
 
     if ((Row == 0) || (Col == 0))
-        return &Matrix->TrashCan.Real;
+        return &Matrix->TrashCan.V->Real;
 
 #if TRANSLATE
     Translate( Matrix, &Row, &Col );
@@ -207,11 +178,7 @@ ElementPtr pElement;
 /*
  * The condition part of the following if statement tests to see if the
  * element resides along the diagonal, if it does then it tests to see
- * if the element has been created yet (Diag pointer not NULL).  The
- * pointer to the element is then assigned to Element after it is cast
- * into a pointer to a RealNumber.  This casting makes the pointer into
- * a pointer to Real.  This statement depends on the fact that Real
- * is the first record in the MatrixElement structure.
+ * if the element has been created yet (Diag pointer not NULL).
  */
 
     if ((Row != Col) || ((pElement = Matrix->Diag[Row]) == NULL))
@@ -226,7 +193,11 @@ ElementPtr pElement;
                                                      &(Matrix->FirstInCol[Col]),
                                                      Row, Col, NO );
     }
-    return & pElement->Real;
+
+    /* The value of the element lives in the value pool. */
+    if (pElement == NULL)
+        return NULL;
+    return & pElement->V->Real;
 }
 
 
@@ -275,7 +246,7 @@ spGetElement(MatrixPtr Matrix, int Row, int Col)
     assert( IS_SPARSE( Matrix ) && Row >= 0 && Col >= 0 );
 
     if ((Row == 0) || (Col == 0))
-	return &Matrix->TrashCan.Real;
+	return &Matrix->TrashCan.V->Real;
 
 #if !TRANSLATE
     assert(Matrix->NeedsOrdering);
@@ -302,24 +273,20 @@ spGetElement(MatrixPtr Matrix, int Row, int Col)
     /* The condition part of the following if statement tests to see
      * if the element resides along the diagonal, if it does then it
      * tests to see if the element has been created yet (Diag pointer
-     * not NULL).  The pointer to the element is then assigned to
-     * Element after it is cast into a pointer to a RealNumber.  This
-     * casting makes the pointer into a pointer to Real.  This
-     * statement depends on the fact that Real is the first record in
-     * the MatrixElement structure.  */
+     * not NULL).  */
 
     if ((Row != Col) || ((pElement = Matrix->Diag[Row]) == NULL))
     {
 	/* Element does not exist or does not reside along diagonal.
-	 * Search column for element.  As in the if statement above,
-	 * the pointer to the element which is returned by
-	 * spcFindElementInCol is cast into a pointer to Real, a
-	 * RealNumber.  */
+	 * Search column for element.  */
 	pElement = spcFindElementInCol( Matrix,
 						     &(Matrix->FirstInCol[Col]),
 						     Row, Col, YES );
     }
-    return & pElement->Real;
+    /* The value of the element lives in the value pool. */
+    if (pElement == NULL)
+        return NULL;            /* no memory */
+    return & pElement->V->Real;
 }
 
 
@@ -647,7 +614,7 @@ spGetQuad(MatrixPtr Matrix, int  Row1, int Row2, int Col1, int Col2,
         (Template->Element4Negated == NULL))
 	return spNO_MEMORY;
 
-    if (Template->Element1 == & Matrix->TrashCan.Real)
+    if (Template->Element1 == & Matrix->TrashCan.V->Real)
         SWAP( RealNumber *, Template->Element1, Template->Element2 );
 
     return spOKAY;
@@ -804,8 +771,8 @@ spcCreateElement(MatrixPtr Matrix, int  Row, int  Col,
         pCreatedElement = pElement;
         pElement->Row = Row;
         pElement->Col = Col;
-        pElement->Real = 0.0;
-        pElement->Imag = 0.0;
+        pElement->V->Real = 0.0;
+        pElement->V->Imag = 0.0;
 #if INITIALIZE
         pElement->pInitInfo = NULL;
 #endif
@@ -864,8 +831,8 @@ spcCreateElement(MatrixPtr Matrix, int  Row, int  Col,
 #if DEBUG
         pElement->Col = Col;
 #endif
-        pElement->Real = 0.0;
-        pElement->Imag = 0.0;
+        pElement->V->Real = 0.0;
+        pElement->V->Imag = 0.0;
 #if INITIALIZE
         pElement->pInitInfo = NULL;
 #endif
@@ -1167,7 +1134,7 @@ spInitialize(MatrixPtr Matrix, int (*pInit)(RealNumber*, void *InitInfo, int , i
 	    pElement = Matrix->FirstInCol[J];
             while (pElement != NULL)
             {
-		pElement->Imag = 0.0;
+		pElement->V->Imag = 0.0;
                 pElement = pElement->NextInCol;
             }
         }
@@ -1182,12 +1149,12 @@ spInitialize(MatrixPtr Matrix, int (*pInit)(RealNumber*, void *InitInfo, int , i
         {
 	    if (pElement->pInitInfo == NULL)
             {
-		pElement->Real = 0.0;
-		pElement->Imag = 0.0;
+		pElement->V->Real = 0.0;
+		pElement->V->Imag = 0.0;
             }
             else
             {
-		Error = pInit (& pElement->Real, pElement->pInitInfo,
+		Error = pInit (& pElement->V->Real, pElement->pInitInfo,
                                  Matrix->IntToExtRowMap[pElement->Row], Col);
                 if (Error)
                 {
@@ -1201,8 +1168,8 @@ spInitialize(MatrixPtr Matrix, int (*pInit)(RealNumber*, void *InitInfo, int , i
     }
 
     /* Empty the trash. */
-    Matrix->TrashCan.Real = 0.0;
-    Matrix->TrashCan.Imag = 0.0;
+    Matrix->TrashCan.V->Real = 0.0;
+    Matrix->TrashCan.V->Imag = 0.0;
 
     Matrix->Error = spOKAY;
     Matrix->Factored = NO;

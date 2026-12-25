@@ -333,8 +333,6 @@ spFactor(MatrixPtr Matrix)
     /* Begin `spFactor'. */
     assert( IS_VALID(Matrix) && !Matrix->Factored);
 
-    Matrix->FlatLU = NO;
-
     if (Matrix->NeedsOrdering) {
         return spOrderAndFactor( Matrix, NULL,
                                  0.0, 0.0, DIAG_PIVOTING_AS_DEFAULT );
@@ -350,15 +348,25 @@ spFactor(MatrixPtr Matrix)
         return (Matrix->Error = spOKAY);
     }
 
-    /* Replay the recorded operation sequence on contiguous storage
-     * (spflat.c): same arithmetic, same order, identical factors.  When it
-     * declines (zero pivot, no program) nothing has been touched and the
-     * code below does the work and the error reporting. */
-    if (Matrix->FlatEnable && spcFlatFactor( Matrix ))
-        return Matrix->Error;
+    /* Replay the recorded operation sequence directly on the value pool
+     * (spflat.c): same arithmetic, same order, identical factors, also
+     * when a zero pivot stops the factorization. */
+    if (Matrix->FlatEnable) {
+        const int  Result = spcFlatFactor( Matrix );
 
-    if (Matrix->Diag[1]->Real == 0.0) return ZeroPivot( Matrix, 1 );
-    Matrix->Diag[1]->Real = 1.0 / Matrix->Diag[1]->Real;
+        if (Result == 0) {
+            Matrix->Factored = YES;
+            return (Matrix->Error = spOKAY);
+        }
+        if (Result > 0)
+            return ZeroPivot( Matrix, Result );
+        if (Result == spFLAT_DONE)
+            return Matrix->Error;
+        /* not handled: the code below does the work */
+    }
+
+    if (Matrix->Diag[1]->V->Real == 0.0) return ZeroPivot( Matrix, 1 );
+    Matrix->Diag[1]->V->Real = 1.0 / Matrix->Diag[1]->V->Real;
 
     /* Start factorization. */
     for (Step = 2; Step <= Size; Step++) {
@@ -369,7 +377,7 @@ spFactor(MatrixPtr Matrix)
             /* Scatter. */
             pElement = Matrix->FirstInCol[Step];
             while (pElement != NULL) {
-                Dest[pElement->Row] = pElement->Real;
+                Dest[pElement->Row] = pElement->V->Real;
                 pElement = pElement->NextInCol;
             }
 
@@ -377,22 +385,22 @@ spFactor(MatrixPtr Matrix)
             pColumn = Matrix->FirstInCol[Step];
             while (pColumn->Row < Step) {
                 pElement = Matrix->Diag[pColumn->Row];
-                pColumn->Real = Dest[pColumn->Row] * pElement->Real;
+                pColumn->V->Real = Dest[pColumn->Row] * pElement->V->Real;
                 while ((pElement = pElement->NextInCol) != NULL)
-                    Dest[pElement->Row] -= pColumn->Real * pElement->Real;
+                    Dest[pElement->Row] -= pColumn->V->Real * pElement->V->Real;
                 pColumn = pColumn->NextInCol;
             }
 
             /* Gather. */
             pElement = Matrix->Diag[Step]->NextInCol;
             while (pElement != NULL) {
-                pElement->Real = Dest[pElement->Row];
+                pElement->V->Real = Dest[pElement->Row];
                 pElement = pElement->NextInCol;
             }
 
             /* Check for singular matrix. */
             if (Dest[Step] == 0.0) return ZeroPivot( Matrix, Step );
-            Matrix->Diag[Step]->Real = 1.0 / Dest[Step];
+            Matrix->Diag[Step]->V->Real = 1.0 / Dest[Step];
         } else {
             /* Update column using indirect addressing scatter-gather. */
             RealNumber **pDest = (RealNumber **)Matrix->Intermediate;
@@ -400,7 +408,7 @@ spFactor(MatrixPtr Matrix)
             /* Scatter. */
             pElement = Matrix->FirstInCol[Step];
             while (pElement != NULL) {
-                pDest[pElement->Row] = &pElement->Real;
+                pDest[pElement->Row] = &pElement->V->Real;
                 pElement = pElement->NextInCol;
             }
 
@@ -408,16 +416,16 @@ spFactor(MatrixPtr Matrix)
             pColumn = Matrix->FirstInCol[Step];
             while (pColumn->Row < Step) {
                 pElement = Matrix->Diag[pColumn->Row];
-                Mult = (*pDest[pColumn->Row] *= pElement->Real);
+                Mult = (*pDest[pColumn->Row] *= pElement->V->Real);
                 while ((pElement = pElement->NextInCol) != NULL)
-                    *pDest[pElement->Row] -= Mult * pElement->Real;
+                    *pDest[pElement->Row] -= Mult * pElement->V->Real;
                 pColumn = pColumn->NextInCol;
             }
 
             /* Check for singular matrix. */
-            if (Matrix->Diag[Step]->Real == 0.0)
+            if (Matrix->Diag[Step]->V->Real == 0.0)
                 return ZeroPivot( Matrix, Step );
-            Matrix->Diag[Step]->Real = 1.0 / Matrix->Diag[Step]->Real;
+            Matrix->Diag[Step]->V->Real = 1.0 / Matrix->Diag[Step]->V->Real;
         }
     }
 
@@ -469,7 +477,7 @@ FactorComplexMatrix( MatrixPtr Matrix )
     pElement = Matrix->Diag[1];
     if (ELEMENT_MAG(pElement) == 0.0) return ZeroPivot( Matrix, 1 );
     /* Cmplx expr: *pPivot = 1.0 / *pPivot. */
-    CMPLX_RECIPROCAL( *pElement, *pElement );
+    CMPLX_RECIPROCAL( *pElement->V, *pElement->V );
 
     /* Start factorization. */
     for (Step = 2; Step <= Size; Step++) {
@@ -481,7 +489,7 @@ FactorComplexMatrix( MatrixPtr Matrix )
             /* Scatter. */
             pElement = Matrix->FirstInCol[Step];
             while (pElement != NULL) {
-                Dest[pElement->Row] = *(ComplexNumber *)pElement;
+                Dest[pElement->Row] = *pElement->V;
                 pElement = pElement->NextInCol;
             }
 
@@ -490,11 +498,11 @@ FactorComplexMatrix( MatrixPtr Matrix )
             while (pColumn->Row < Step) {
                 pElement = Matrix->Diag[pColumn->Row];
                 /* Cmplx expr: Mult = Dest[pColumn->Row] * (1.0 / *pPivot). */
-                CMPLX_MULT(Mult, Dest[pColumn->Row], *pElement);
-                CMPLX_ASSIGN(*pColumn, Mult);
+                CMPLX_MULT(Mult, Dest[pColumn->Row], *pElement->V);
+                CMPLX_ASSIGN(*pColumn->V, Mult);
                 while ((pElement = pElement->NextInCol) != NULL) {
                     /* Cmplx expr: Dest[pElement->Row] -= Mult * pElement */
-                    CMPLX_MULT_SUBT_ASSIGN(Dest[pElement->Row],Mult,*pElement);
+                    CMPLX_MULT_SUBT_ASSIGN(Dest[pElement->Row],Mult,*pElement->V);
                 }
                 pColumn = pColumn->NextInCol;
             }
@@ -502,14 +510,14 @@ FactorComplexMatrix( MatrixPtr Matrix )
             /* Gather. */
             pElement = Matrix->Diag[Step]->NextInCol;
             while (pElement != NULL) {
-                *(ComplexNumber *)pElement = Dest[pElement->Row];
+                *pElement->V = Dest[pElement->Row];
                 pElement = pElement->NextInCol;
             }
 
             /* Check for singular matrix. */
             Pivot = Dest[Step];
             if (CMPLX_1_NORM(Pivot) == 0.0) return ZeroPivot( Matrix, Step );
-            CMPLX_RECIPROCAL( *Matrix->Diag[Step], Pivot );
+            CMPLX_RECIPROCAL( *Matrix->Diag[Step]->V, Pivot );
         } else {
             /* Update column using direct addressing scatter-gather. */
             ComplexNumber  **pDest;
@@ -518,7 +526,7 @@ FactorComplexMatrix( MatrixPtr Matrix )
             /* Scatter. */
             pElement = Matrix->FirstInCol[Step];
             while (pElement != NULL) {
-                pDest[pElement->Row] = (ComplexNumber *)pElement;
+                pDest[pElement->Row] = pElement->V;
                 pElement = pElement->NextInCol;
             }
 
@@ -527,11 +535,11 @@ FactorComplexMatrix( MatrixPtr Matrix )
             while (pColumn->Row < Step) {
                 pElement = Matrix->Diag[pColumn->Row];
                 /* Cmplx expr: Mult = *pDest[pColumn->Row] * (1.0 / *pPivot). */
-                CMPLX_MULT(Mult, *pDest[pColumn->Row], *pElement);
+                CMPLX_MULT(Mult, *pDest[pColumn->Row], *pElement->V);
                 CMPLX_ASSIGN(*pDest[pColumn->Row], Mult);
                 while ((pElement = pElement->NextInCol) != NULL) {
                     /* Cmplx expr: *pDest[pElement->Row] -= Mult * pElement */
-                    CMPLX_MULT_SUBT_ASSIGN(*pDest[pElement->Row],Mult,*pElement);
+                    CMPLX_MULT_SUBT_ASSIGN(*pDest[pElement->Row],Mult,*pElement->V);
                 }
                 pColumn = pColumn->NextInCol;
             }
@@ -539,7 +547,7 @@ FactorComplexMatrix( MatrixPtr Matrix )
             /* Check for singular matrix. */
             pElement = Matrix->Diag[Step];
             if (ELEMENT_MAG(pElement) == 0.0) return ZeroPivot( Matrix, Step );
-            CMPLX_RECIPROCAL( *pElement, *pElement );
+            CMPLX_RECIPROCAL( *pElement->V, *pElement->V );
         }
     }
 
@@ -2572,16 +2580,16 @@ RealRowColElimination( MatrixPtr Matrix, ElementPtr pPivot )
     /* Begin `RealRowColElimination'. */
 
     /* Test for zero pivot. */
-    if (ABS(pPivot->Real) == 0.0) {
+    if (ABS(pPivot->V->Real) == 0.0) {
         (void)MatrixIsSingular( Matrix, pPivot->Row );
         return;
     }
-    pPivot->Real = 1.0 / pPivot->Real;
+    pPivot->V->Real = 1.0 / pPivot->V->Real;
 
     pUpper = pPivot->NextInRow;
     while (pUpper != NULL) {
         /* Calculate upper triangular element. */
-        pUpper->Real *= pPivot->Real;
+        pUpper->V->Real *= pPivot->V->Real;
 
         pSub = pUpper->NextInCol;
         pLower = pPivot->NextInCol;
@@ -2600,7 +2608,7 @@ RealRowColElimination( MatrixPtr Matrix, ElementPtr pPivot )
                     return;
                 }
             }
-            pSub->Real -= pUpper->Real * pLower->Real;
+            pSub->V->Real -= pUpper->V->Real * pLower->V->Real;
             pSub = pSub->NextInCol;
             pLower = pLower->NextInCol;
         }
@@ -2658,13 +2666,13 @@ ComplexRowColElimination( MatrixPtr Matrix, ElementPtr pPivot )
         (void)MatrixIsSingular( Matrix, pPivot->Row );
         return;
     }
-    CMPLX_RECIPROCAL(*pPivot, *pPivot);
+    CMPLX_RECIPROCAL(*pPivot->V, *pPivot->V);
 
     pUpper = pPivot->NextInRow;
     while (pUpper != NULL) {
         /* Calculate upper triangular element. */
         /* Cmplx expr: *pUpper = *pUpper * (1.0 / *pPivot). */
-        CMPLX_MULT_ASSIGN(*pUpper, *pPivot);
+        CMPLX_MULT_ASSIGN(*pUpper->V, *pPivot->V);
 
         pSub = pUpper->NextInCol;
         pLower = pPivot->NextInCol;
@@ -2685,7 +2693,7 @@ ComplexRowColElimination( MatrixPtr Matrix, ElementPtr pPivot )
             }
 
             /* Cmplx expr: pElement -= *pUpper * pLower. */
-            CMPLX_MULT_SUBT_ASSIGN(*pSub, *pUpper, *pLower);
+            CMPLX_MULT_SUBT_ASSIGN(*pSub->V, *pUpper->V, *pLower->V);
             pSub = pSub->NextInCol;
             pLower = pLower->NextInCol;
         }
