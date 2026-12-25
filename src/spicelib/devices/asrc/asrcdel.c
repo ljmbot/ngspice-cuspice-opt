@@ -15,6 +15,8 @@ ASRCdelete(GENinstance *gen_inst)
 {
     ASRCinstance *inst = (ASRCinstance *) gen_inst;
 
+    ASRCchanged();
+
     INPfreeTree(inst->ASRCtree);
     FREE(inst->ASRCacValues);
     FREE(inst->ASRCposPtr);

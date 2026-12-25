@@ -31,6 +31,8 @@ ASRCsetup(SMPmatrix *matrix, GENmodel *inModel, CKTcircuit *ckt, int *states)
 
     NG_IGNORE(states);
 
+    ASRCchanged();
+
     for (; model; model = ASRCnextModel(model)) {
 
 #ifdef USE_CUSPICE
@@ -135,6 +137,8 @@ ASRCunsetup(GENmodel *inModel, CKTcircuit *ckt)
 {
     ASRCmodel *model = (ASRCmodel *) inModel;
     ASRCinstance *here;
+
+    ASRCchanged();
 
     for (; model; model = ASRCnextModel(model))
         for (here = ASRCinstances(model); here; here = ASRCnextInstance(here)) {

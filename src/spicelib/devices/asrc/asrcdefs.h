@@ -98,6 +98,13 @@ typedef struct sASRCmodel {       /* model structure for a source */
 extern double *asrc_vals, *asrc_derivs;
 extern int asrc_nvals;
 
+/* ASRCload() works on a compact copy of what it needs from the instances
+ * (asrcload.c).  Everything that changes an instance, its matrix pointers
+ * or the list of instances has to announce it here. */
+extern unsigned ASRCgeneration;
+#define ASRCchanged()  ((void) (ASRCgeneration++))
+extern void ASRCflatDestroy(void);
+
 /* model parameters */
 
 /* device questions */

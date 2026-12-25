@@ -34,6 +34,8 @@ ASRCbindCSC (GENmodel *inModel, CKTcircuit *ckt)
     BindStruct = ckt->CKTmatrix->CKTbindStruct ;
     nz = (size_t)ckt->CKTmatrix->CKTklunz ;
 
+    ASRCchanged() ;
+
     /* loop through all the ASRC models */
     for ( ; model != NULL ; model = ASRCnextModel(model))
     {
@@ -85,6 +87,8 @@ ASRCbindCSCComplex (GENmodel *inModel, CKTcircuit *ckt)
 
     NG_IGNORE (ckt) ;
 
+    ASRCchanged() ;
+
     /* loop through all the ASRC models */
     for ( ; model != NULL ; model = ASRCnextModel(model))
     {
@@ -135,6 +139,8 @@ ASRCbindCSCComplexToReal (GENmodel *inModel, CKTcircuit *ckt)
     int j, k ;
 
     NG_IGNORE (ckt) ;
+
+    ASRCchanged() ;
 
     /* loop through all the ASRC models */
     for ( ; model != NULL ; model = ASRCnextModel(model))

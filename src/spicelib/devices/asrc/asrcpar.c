@@ -17,6 +17,8 @@ ASRCparam(int param, IFvalue *value, GENinstance *fast, IFvalue *select)
 
     NG_IGNORE(select);
 
+    ASRCchanged();
+
     switch (param) {
     case ASRC_VOLTAGE:
         here->ASRCtype = ASRC_VOLTAGE;

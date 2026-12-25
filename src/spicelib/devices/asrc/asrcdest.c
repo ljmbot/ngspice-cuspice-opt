@@ -11,6 +11,7 @@ Author: 1987 Kanwar Jit Singh
 void
 ASRCdestroy(void)
 {
+    ASRCflatDestroy();
     FREE(asrc_vals);
     FREE(asrc_derivs);
     asrc_nvals = 0;

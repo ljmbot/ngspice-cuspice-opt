@@ -15,6 +15,8 @@ ASRCtemp(GENmodel *inModel, CKTcircuit *ckt)
     ASRCmodel *model = (ASRCmodel *) inModel;
     ASRCinstance *here;
 
+    ASRCchanged();
+
     for (; model; model = ASRCnextModel(model)) {
         for (here = ASRCinstances(model); here; here = ASRCnextInstance(here)) {
 

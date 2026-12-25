@@ -408,6 +408,35 @@ gen_body(SB *b, const PTCprog *p)
 }
 
 
+/* Does the program compute a function of its variables (and of the fudge
+ * factor of the division) alone?  Time, temperature and frequency are read
+ * from the circuit behind the back of the caller; of the functions with
+ * private data only the table lookups are known to be free of state. */
+static int
+is_pure(const PTCprog *p)
+{
+    int i;
+
+    for (i = 0; i < p->ninsn; i++) {
+        const PTCinsn *q = &p->code[i];
+        switch (q->op) {
+        case PTC_TIME:
+        case PTC_TEMP:
+        case PTC_FREQ:
+            return 0;
+        case PTC_CALL1P:
+            if (q->fn != (void (*)(void)) PTpwl &&
+                q->fn != (void (*)(void)) PTpwl_derivative)
+                return 0;
+            break;
+        default:
+            break;
+        }
+    }
+    return 1;
+}
+
+
 /* the table of externals of a program; the entries are numbered in the
  * order of the instructions, like gen_body() does */
 static PTCext *
@@ -980,6 +1009,7 @@ native_batch(PTCprog **progs, int nprog)
                 p->nat.k = p->reg;
                 p->nat.x = ext;
                 p->nat.fn = fn;
+                p->nat.pure = is_pure(p);
                 p->natState = 1;
                 nok++;
             } else {

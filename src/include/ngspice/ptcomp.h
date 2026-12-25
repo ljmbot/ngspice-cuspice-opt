@@ -73,6 +73,9 @@ typedef struct PTCnative {
     PTCnativeFn fn;
     const double *k;
     const PTCext *x;
+    int pure;           /* result and derivatives depend on nothing but vals
+                         * and fudge (no time, temperature or frequency):
+                         * a caller may keep them for identical arguments */
 } PTCnative;
 
 /* Generate native code for a set of parse trees in one go (one compiler

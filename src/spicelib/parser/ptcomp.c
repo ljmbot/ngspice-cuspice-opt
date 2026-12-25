@@ -697,6 +697,7 @@ PTCcompile(INPparseTree *pt)
     prog->nat.fn = NULL;
     prog->nat.k = NULL;
     prog->nat.x = NULL;
+    prog->nat.pure = 0;
     prog->ext = NULL;
     prog->natState = 0;
 
