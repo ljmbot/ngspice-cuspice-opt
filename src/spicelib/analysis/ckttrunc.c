@@ -77,13 +77,19 @@ CKTtrunc (CKTcircuit *ckt, double *timeStep)
 #ifdef USE_CUSPICE
     if (doReduction)
     {
-        status = cuCKTtrunc (ckt, HUGE, timeStep) ;
+        status = cuCKTtrunc (ckt, timetemp, timeStep) ;
         if (status != 0)
             return (E_NOMEM) ;
-    }
-#else
-    *timeStep = MIN (2 * *timeStep, timetemp) ;
+    } else
 #endif
+    /* Fallback for circuits where no device provides a truncation-error
+       estimate (doReduction == 0, e.g. isrc + resistors): without this a
+       CUSPICE build never grows the timestep (newdelta stays == CKTdelta
+       forever) and such circuits crawl at their tiny initial step
+       (Test_Current_Source_Model.net: 820k steps of 1e-14..1.25e-15 s
+       instead of ~1k). This is exactly the non-CUSPICE rule; timetemp is
+       HUGE here since no DEVtrunc call updated it. */
+    *timeStep = MIN (2 * *timeStep, timetemp) ;
 
     ckt->CKTstat->STATtranTruncTime += SPfrontEnd->IFseconds () - startTime ;
     return (OK) ;

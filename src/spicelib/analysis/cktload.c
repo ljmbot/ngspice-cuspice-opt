@@ -112,14 +112,13 @@ CKTload(CKTcircuit *ckt)
 
             error = DEVices[i]->DEVload (ckt->CKThead[i], ckt);
 
-#ifdef USE_CUSPICE
-            status = cuCKTnonconUpdateDtoH (ckt) ;
-            if (status != 0)
-                return (E_NOMEM) ;
-#endif
-
+#ifndef USE_CUSPICE
+            /* With CUSPICE the non-convergence flag is read back from the GPU
+               once, after this loop (a blocking 4-byte DtoH per device type
+               per Newton iteration was pure latency). */
             if (ckt->CKTnoncon)
                 ckt->CKTtroubleNode = 0;
+#endif /* !USE_CUSPICE */
 #ifdef STEPDEBUG
             if (noncon != ckt->CKTnoncon) {
                 printf("device type %s nonconvergence\n",
@@ -132,6 +131,13 @@ CKTload(CKTcircuit *ckt)
     }
 
 #ifdef USE_CUSPICE
+    /* One read-back of the GPU non-convergence flag for all CUDA models */
+    status = cuCKTnonconUpdateDtoH (ckt) ;
+    if (status != 0)
+        return (E_NOMEM) ;
+    if (ckt->CKTnoncon)
+        ckt->CKTtroubleNode = 0;
+
     int TopologyNNZ, TopologyNNZRHS ;
 
     TopologyNNZ = ckt->total_n_Ptr + ckt->CKTdiagElements ; // + ckt->CKTdiagElements because of CKTdiagGmin
@@ -143,7 +149,9 @@ CKTload(CKTcircuit *ckt)
             /* Copy the CKTdiagGmin value to the GPU */
             // The real Gmin is needed only when the matrix will reside entirely on the GPU
             // Right now, only some models support CUDA, so the matrix is only partially created on the GPU
-            cudaMemset (ckt->d_CKTloadOutput + ckt->total_n_values, 0, sizeof(double)) ;
+            /* The Gmin slot (d_CKTloadOutput [total_n_values]) is already zeroed
+               by cuCKTflush (it clears total_n_values + 1 entries), and no
+               kernel writes to it, so no extra cudaMemset is needed here. */
             //cudaError_t statusMemcpy ;
             //statusMemcpy = cudaMemcpy (ckt->d_CKTloadOutput + ckt->total_n_values, &(ckt->CKTdiagGmin), sizeof(double), cudaMemcpyHostToDevice) ;
             //CUDAMEMCPYCHECK (ckt->d_CKTloadOutput + ckt->total_n_values, 1, double, statusMemcpy)
@@ -265,6 +273,21 @@ CKTload(CKTcircuit *ckt)
         if ((ckt->CKTmode & MODETRANOP) && (!(ckt->CKTmode & MODEUIC))) {
             for (node = ckt->CKTnodes; node; node = node->next) {
                 if (node->icGiven) {
+                    {   /* DBGIC trace */
+                        double *dbgFresh = (double *) SMPfindElt(ckt->CKTmatrix,
+                                node->number, node->number, FALSE);
+                        static int dbgICn = 0;
+                        if (dbgICn < 100) {
+                            dbgICn++;
+                            fprintf(stderr,
+                                "DBGIC[load] mode=%x node=%d ic=%g srcFact=%g ptr=%p pre=%.6g fresh=%p %s\n",
+                                (unsigned)ckt->CKTmode, node->number, node->ic,
+                                ckt->CKTsrcFact, (void *) node->ptr,
+                                node->ptr ? *node->ptr : 0.0,
+                                (void *) dbgFresh,
+                                dbgFresh == node->ptr ? "MATCH" : "MISMATCH");
+                        }
+                    }
                     if (ZeroNoncurRow(ckt->CKTmatrix, ckt->CKTnodes,
                                       node->number)) {
                         /* Original code:

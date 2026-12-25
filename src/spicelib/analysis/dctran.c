@@ -349,7 +349,25 @@ DCtran(CKTcircuit *ckt,
         /* modeinittran set here */
         ckt->CKTag[0]=ckt->CKTag[1]=0;
 
+        {   /* DBGST: host state0 at transient entry (differential probe) */
+            long unsigned int nst = ckt->CKTnumStates;
+            double sum = 0.0; long nz = 0;
+            for (long unsigned int i = 0; i < nst; i++) {
+                sum += ckt->CKTstate0[i];
+                if (ckt->CKTstate0[i] != 0.0) nz++;
+            }
+            fprintf(stderr, "DBGST entry nst=%lu hostsum=%.9g hostnz=%ld\n", nst, sum, nz);
+            for (long unsigned int i = 0; i < nst && i < 12; i++)
+                fprintf(stderr, "DBGST   h[%lu]=%.9g\n", i, ckt->CKTstate0[i]);
+        }
+
 #ifdef USE_CUSPICE
+        cuCKTstateSyncProbe (ckt) ;
+        /* Bug B fix: at the OP->TRAN boundary the GPU state mirror d_CKTstate0
+           is stale/zero (78 of 345 slots differ from the host OP solution).
+           Load the verified host OP solution into the mirror before the first
+           transient GPU kernel reads it. */
+        cuCKTstate0UpdateHtoD (ckt) ;
         status = cuCKTstate01copy (ckt) ;
         if (status != 0)
             return (E_NOMEM) ;
@@ -755,6 +773,16 @@ resume:
 #endif
         ckt->CKTdeltaOld[0]=ckt->CKTdelta;
         NIcomCof(ckt);
+        {   /* DBGTRAN: per-step integration state probe (Bug B) */
+            static int dbgtran_n = 0;
+            if (dbgtran_n < 90) {
+                fprintf(stderr,
+                    "DBGTRAN n=%d t=%.6e delta=%.6e order=%d tag0=%.6e tag1=%.6e\n",
+                    dbgtran_n, ckt->CKTtime, ckt->CKTdelta, ckt->CKTorder,
+                    ckt->CKTag[0], ckt->CKTag[1]);
+                dbgtran_n++;
+            }
+        }
 #ifdef PREDICTOR
         error = NIpred(ckt);
 #endif /* PREDICTOR */

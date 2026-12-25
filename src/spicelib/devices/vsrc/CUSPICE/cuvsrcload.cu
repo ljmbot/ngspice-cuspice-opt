@@ -136,7 +136,9 @@ GENmodel *inModel, CKTcircuit *ckt
                                                    ckt->d_CKTloadOutput, model->d_PositionVectorRHS,
                                                    ckt->d_CKTloadOutputRHS) ;
 
-        cudaDeviceSynchronize () ;
+        /* No cudaDeviceSynchronize here: all CUSPICE kernels and the following
+           cuSPARSE/cudaMemcpy calls run on the default stream, so they are
+           already ordered.  Execution errors surface at the next blocking copy. */
 
         status = cudaGetLastError () ; // check for launch error
         if (status != cudaSuccess)

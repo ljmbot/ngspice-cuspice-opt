@@ -67,7 +67,6 @@ CKTcircuit *ckt
     m = (long unsigned int)(ckt->total_n_values + 1) ; // + 1 because of CKTdiagGmin
 
     TopologyNNZ = (long unsigned int)(ckt->total_n_Ptr + ckt->CKTdiagElements) ; // + n because of CKTdiagGmin
-                                                                                 // without the zeroes along the diagonal
 
     mRHS = (long unsigned int)ckt->total_n_valuesRHS ;
     TopologyNNZRHS = (long unsigned int)ckt->total_n_PtrRHS ;
@@ -84,11 +83,13 @@ CKTcircuit *ckt
         status = cudaMalloc ((void **)&(ckt->CKTmatrix->d_CKTkluAx), nz * sizeof(double)) ;
         CUDAMALLOCCHECK (ckt->CKTmatrix->d_CKTkluAx, nz, double, status)
 
-        status = cudaMalloc ((void **)&(ckt->d_CKTloadOutput), m * sizeof(double)) ;
-        CUDAMALLOCCHECK (ckt->d_CKTloadOutput, m, double, status)
-
-        status = cudaMalloc ((void **)&(ckt->d_CKTloadOutputRHS), mRHS * sizeof(double)) ;
-        CUDAMALLOCCHECK (ckt->d_CKTloadOutputRHS, mRHS, double, status)
+        /* Perf idea #2: allocate d_CKTloadOutput and d_CKTloadOutputRHS as ONE
+           contiguous block so cuCKTflush can clear both with a single cudaMemset.
+           d_CKTloadOutputRHS becomes an interior pointer (base + m). Neither
+           buffer is ever cudaFree'd (CKT-lifetime), so the merge is safe. */
+        status = cudaMalloc ((void **)&(ckt->d_CKTloadOutput), (m + mRHS) * sizeof(double)) ;
+        CUDAMALLOCCHECK (ckt->d_CKTloadOutput, (m + mRHS), double, status)
+        ckt->d_CKTloadOutputRHS = ckt->d_CKTloadOutput + m ;
 
         if (ckt->total_n_Ptr > 0) {
             status = cudaMalloc ((void **)&(ckt->d_CKTtopologyMatrixCSRp), (nz + 1) * sizeof(int)) ;

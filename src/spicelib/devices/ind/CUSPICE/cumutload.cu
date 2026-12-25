@@ -48,7 +48,7 @@
     }
 
 extern "C"
-__global__ void cuMUTload_kernel (MUTparamGPUstruct, double *, double *, double *, int, double, double, int, int, int *, double *, int *, double *) ;
+__global__ void cuMUTload_kernel (MUTparamGPUstruct, double *, double *, double *, int, double, double, int, int, int *, double *, int *, double *, double *, double, int) ;
 
 extern "C"
 int
@@ -82,9 +82,11 @@ GENmodel *inModel, CKTcircuit *ckt
                                                   ckt->d_CKTstate1, ckt->CKTmode, ckt->CKTag [0], ckt->CKTag [1],
                                                   ckt->CKTorder, model->n_instances,
                                                   model->d_PositionVector, ckt->d_CKTloadOutput,
-                                                  model->d_PositionVectorRHS, ckt->d_CKTloadOutputRHS) ;
+                                                  model->d_PositionVectorRHS, ckt->d_CKTloadOutputRHS, ckt->d_CKTstate2, ckt->CKTag [2], ckt->CKTintegrateMethod) ;
 
-        cudaDeviceSynchronize () ;
+        /* No cudaDeviceSynchronize here: all CUSPICE kernels and the following
+           cuSPARSE/cudaMemcpy calls run on the default stream, so they are
+           already ordered.  Execution errors surface at the next blocking copy. */
 
         status = cudaGetLastError () ; // check for launch error
         if (status != cudaSuccess)
@@ -106,7 +108,7 @@ MUTparamGPUstruct MUTentry, double *CKTrhsOld, double *CKTstate_0,
 double *CKTstate_1, int CKTmode, double CKTag_0, double CKTag_1,
 int CKTorder, int mut_n_instances,
 int *d_PositionVector, double *d_CKTloadOutput,
-int *d_PositionVectorRHS, double *d_CKTloadOutputRHS
+int *d_PositionVectorRHS, double *d_CKTloadOutputRHS, double *CKTstate_2, double CKTag_2, int CKTintegrateMethod
 )
 {
     int instance_ID ;
@@ -134,9 +136,9 @@ int *d_PositionVectorRHS, double *d_CKTloadOutputRHS
 
             if (!(CKTmode & MODEDC))
             {
-                error = cuNIintegrate_device_kernel (CKTstate_0, CKTstate_1, &req_dummy, &veq,
+                error = cuNIintegrate_device_kernel_ex (CKTstate_0, CKTstate_1, CKTstate_2, &req_dummy, &veq,
                                                     1.0, MUTentry.d_MUTflux1Array [instance_ID],
-                                                    CKTag_0, CKTag_1, CKTorder) ;
+                                                    CKTag_0, CKTag_1, CKTag_2, CKTorder, CKTintegrateMethod) ;
                 if (error)
                     printf ("Error in the integration 1 of MUTload!\n\n") ;
 
@@ -144,9 +146,9 @@ int *d_PositionVectorRHS, double *d_CKTloadOutputRHS
                 d_CKTloadOutputRHS [d_PositionVectorRHS [MUTentry.d_MUTinstanceIND1Array [instance_ID]]] = veq ;
 
 
-                error = cuNIintegrate_device_kernel (CKTstate_0, CKTstate_1, &req_dummy, &veq,
+                error = cuNIintegrate_device_kernel_ex (CKTstate_0, CKTstate_1, CKTstate_2, &req_dummy, &veq,
                                                     1.0, MUTentry.d_MUTflux2Array [instance_ID],
-                                                    CKTag_0, CKTag_1, CKTorder) ;
+                                                    CKTag_0, CKTag_1, CKTag_2, CKTorder, CKTintegrateMethod) ;
                 if (error)
                     printf ("Error in the integration 2 of MUTload!\n\n") ;
 

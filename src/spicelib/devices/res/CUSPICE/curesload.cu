@@ -60,7 +60,9 @@ GENmodel *inModel, CKTcircuit *ckt
         cuRESload_kernel <<< block_x, thread >>> (model->RESparamGPU, ckt->d_CKTrhsOld, model->n_instances,
                                                   model->d_PositionVector, ckt->d_CKTloadOutput) ;
 
-        cudaDeviceSynchronize () ;
+        /* No cudaDeviceSynchronize here: all CUSPICE kernels and the following
+           cuSPARSE/cudaMemcpy calls run on the default stream, so they are
+           already ordered.  Execution errors surface at the next blocking copy. */
 
         status = cudaGetLastError () ; // check for launch error
         if (status != cudaSuccess)
@@ -88,10 +90,11 @@ RESparamGPUstruct RESentry, double *CKTrhsOld, int n_instances, int *d_PositionV
     {
         if (threadIdx.x == 0)
         {
-            RESentry.d_REScurrentArray [instance_ID] = (CKTrhsOld [RESentry.d_RESposNodeArray [instance_ID]] -
-                                                    CKTrhsOld [RESentry.d_RESnegNodeArray [instance_ID]]) *
-                                                    RESentry.d_RESconductArray [instance_ID] ;
-
+            /* Perf idea #4 (safe half): the resistor stamp is a constant
+               conductance, independent of CKTag and the integration order.
+               The former d_REScurrentArray write was dead code -- nothing in
+               the tree reads that array -- so it is removed and the kernel
+               becomes a pure constant-conductance scatter. */
             d_CKTloadOutput [d_PositionVector [instance_ID]] = RESentry.d_RESconductArray [instance_ID] ;
         }
     }

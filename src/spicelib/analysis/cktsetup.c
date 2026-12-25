@@ -22,6 +22,7 @@ Author: 1985 Thomas L. Quarles
 #ifdef USE_CUSPICE
 #include "ngspice/CUSPICE/CUSPICE.h"
 #include "cusparse_v2.h"
+#include "cuda_runtime_api.h"
 #endif
 
 #ifdef USE_OMP
@@ -187,6 +188,14 @@ CKTsetup(CKTcircuit *ckt)
         ckt->CKTmatrix->CKTkluAp           = TMALLOC (int, n + 1) ;
         ckt->CKTmatrix->CKTkluAi           = TMALLOC (int, nz) ;
         ckt->CKTmatrix->CKTkluAx           = TMALLOC (double, nz) ;
+#ifdef USE_CUSPICE
+        /* Perf idea #1: page-lock the KLU RHS vector. cuCKTsystemDtoH copies
+           d_CKTkluAx back into it on every CKTload, so pinned host memory
+           lets the driver DMA straight into the buffer. Best-effort. */
+        if (ckt->CKTmatrix->CKTkluAx)
+            cudaHostRegister((void *)ckt->CKTmatrix->CKTkluAx,
+                             nz * sizeof(double), cudaHostRegisterDefault);
+#endif
         ckt->CKTmatrix->CKTkluIntermediate = TMALLOC (double, n) ;
 
         ckt->CKTmatrix->CKTbindStruct      = TMALLOC (BindElement, nz) ;

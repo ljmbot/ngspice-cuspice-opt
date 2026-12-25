@@ -107,6 +107,28 @@ NIiter(CKTcircuit *ckt, int maxIter)
                 ckt->CKTniState |= NISHOULDREORDER;
             }
 
+#ifdef KLU
+            /* klu_refactor() re-uses the pivot sequence of the last klu_factor()
+             * and, unlike Sparse, never re-pivots.  During DC/OP solves the
+             * Jacobian changes drastically from iteration to iteration (device
+             * regions, gmin ladder), and a stale pivot sequence gives noisy
+             * solutions on near-singular systems, so Newton never settles.
+             * Re-pivot (full klu_factor) on every DC iteration. */
+            if (ckt->CKTmatrix->CKTkluMODE && (ckt->CKTmode & MODEDC))
+                ckt->CKTniState |= NISHOULDREORDER;
+#endif
+            {   /* DBGKLU: is the DC re-pivot actually taken? */
+                static int dbgKluN = 0;
+                if (dbgKluN < 20) {
+                    dbgKluN++;
+                    fprintf(stderr,
+                        "DBGKLU it=%d kluMODE=%d MODEDC=%d SHOULDREORDER=%d gmin=%g\n",
+                        iterno, ckt->CKTmatrix->CKTkluMODE,
+                        (ckt->CKTmode & MODEDC) ? 1 : 0,
+                        (ckt->CKTniState & NISHOULDREORDER) ? 1 : 0,
+                        ckt->CKTdiagGmin);
+                }
+            }
             if (ckt->CKTniState & NISHOULDREORDER) {
                 startTime = SPfrontEnd->IFseconds();
                 error = SMPreorder(ckt->CKTmatrix, ckt->CKTpivotAbsTol,

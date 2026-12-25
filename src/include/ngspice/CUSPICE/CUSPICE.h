@@ -36,6 +36,7 @@ int cuCKTstatesFlush (CKTcircuit *) ;
 int cuCKTstate0UpdateHtoD (CKTcircuit *) ;
 int cuCKTstate0UpdateDtoH (CKTcircuit *) ;
 int cuCKTstate01copy (CKTcircuit *) ;
+int cuCKTstateSyncProbe (CKTcircuit *) ;
 int cuCKTstatesCircularBuffer (CKTcircuit *) ;
 int cuCKTstate123copy (CKTcircuit *) ;
 int cuCKTdeltaOldUpdateHtoD (CKTcircuit *) ;

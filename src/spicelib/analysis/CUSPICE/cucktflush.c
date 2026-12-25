@@ -41,11 +41,9 @@ CKTcircuit *ckt
         m = (long unsigned int)(ckt->total_n_values + 1) ; // + 1 because of CKTdiagGmin
         mRHS = (long unsigned int)ckt->total_n_valuesRHS ;
 
-        /* Clean-up the CKTloadOutput */
-        cudaMemset (ckt->d_CKTloadOutput, 0, m * sizeof(double)) ;
-
-        /* Clean-up the CKTloadOutputRHS */
-        cudaMemset (ckt->d_CKTloadOutputRHS, 0, mRHS * sizeof(double)) ;
+        /* Clean-up the merged CKTloadOutput + CKTloadOutputRHS block with a
+           single memset (perf idea #2). The block holds m + mRHS doubles. */
+        cudaMemset (ckt->d_CKTloadOutput, 0, (m + mRHS) * sizeof(double)) ;
     } else {
         int i, size ;
 

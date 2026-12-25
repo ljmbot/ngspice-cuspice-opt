@@ -111,6 +111,197 @@ extern double logb(double);
 static void LoadGmin_CSC (double **diag, int n, double Gmin) ;
 static void LoadGmin (SMPmatrix *eMatrix, double Gmin) ;
 
+/* ================= WP-H solve-spike extraction hook =================
+ * Env-gated diagnostic for the GPU-solve spike (WP-H, 2026-12-17).
+ * INERT unless NGSPICE_WPH_DUMP_DIR is set; when set, every Nth Newton
+ * solve dumps the exact matrix KLU consumes (Ap/Ai/Ax AFTER the gmin
+ * load, BEFORE klu_refactor/klu_factor — KLU overwrites Ax in place with
+ * the LU factors), the internal-order RHS, and the KLU solution.
+ *   NGSPICE_WPH_DUMP_DIR : output directory (file wph_dump.bin, appended)
+ *   NGSPICE_WPH_EVERY    : dump every Nth solve (default 1)
+ *   NGSPICE_WPH_MAX      : stop dumping after N records (default 0 = unlimited)
+ * Record layout (little-endian; header = 7 x int32, then int64, then 2 x float64):
+ *   magic('WPH1'=0x57504831), n, nnz, phase (0=refactor, 1=factor),
+ *   klu_ret (klu_solve return), klu_status (Common->status), pad,
+ *   count (1-based solve ordinal in this run), gmin, wall (monotonic s),
+ *   then arrays: int32 Ap[n+1], int32 Ai[nnz], float64 Ax[nnz],
+ *   float64 b[n], float64 x[n] (both internal order via IntToExtRowMap),
+ *   int32 IntToExtRowMap[n+1], int32 IntToExtColMap[n+1].
+ * Tree hygiene: klusmp.c is uncommitted working state — backup before
+ * editing, never git checkout. This block is the only change to the file.
+ * ==================================================================== */
+#include <stdlib.h>
+#include <string.h>
+#include <stdint.h>
+#include <time.h>
+
+static int      wph_on = -1 ;
+static char     wph_dir[1024] ;
+static long     wph_every = 1 ;
+static long     wph_max = 0 ;
+static long     wph_count = 0 ;   /* solves seen */
+static long     wph_dumped = 0 ;  /* records written */
+static int      wph_phase = -1 ;  /* -1 = no pending snapshot */
+static int      wph_nsnap = 0 ;
+static int      wph_nnzsnap = 0 ;
+static double   wph_gmin = 0.0 ;
+static int      wph_cap_n = 0 ;
+static int      wph_cap_nnz = 0 ;
+static int     *wph_sAp = NULL ;
+static int     *wph_sAi = NULL ;
+static double  *wph_sAx = NULL ;
+static double  *wph_sb = NULL ;
+static double  *wph_sx = NULL ;
+static int     *wph_srow = NULL ;
+static int     *wph_scol = NULL ;
+
+static void
+wph_init (void)
+{
+    const char *d = getenv ("NGSPICE_WPH_DUMP_DIR") ;
+    const char *e, *m ;
+    wph_on = (d && *d) ? 1 : 0 ;
+    if (!wph_on)
+        return ;
+    snprintf (wph_dir, sizeof (wph_dir), "%s", d) ;
+    e = getenv ("NGSPICE_WPH_EVERY") ;
+    if (e && *e) { wph_every = atol (e) ; if (wph_every < 1) wph_every = 1 ; }
+    m = getenv ("NGSPICE_WPH_MAX") ;
+    if (m && *m) wph_max = atol (m) ;
+    fprintf (stderr, "WPH: dump enabled dir=%s every=%ld max=%ld\n",
+             wph_dir, wph_every, wph_max) ;
+}
+
+static void
+wph_ensure (int n, int nnz)
+{
+    int cn, cz ;
+    if (n <= wph_cap_n && nnz <= wph_cap_nnz)
+        return ;
+    cn = (n > wph_cap_n) ? n : wph_cap_n ;
+    cz = (nnz > wph_cap_nnz) ? nnz : wph_cap_nnz ;
+    free (wph_sAp) ;  wph_sAp  = (int *) malloc ((size_t)(cn + 1) * sizeof (int)) ;
+    free (wph_sAi) ;  wph_sAi  = (int *) malloc ((size_t) cz * sizeof (int)) ;
+    free (wph_sAx) ;  wph_sAx  = (double *) malloc ((size_t) cz * sizeof (double)) ;
+    free (wph_sb) ;   wph_sb   = (double *) malloc ((size_t) cn * sizeof (double)) ;
+    free (wph_sx) ;   wph_sx   = (double *) malloc ((size_t) cn * sizeof (double)) ;
+    free (wph_srow) ; wph_srow = (int *) malloc ((size_t)(cn + 1) * sizeof (int)) ;
+    free (wph_scol) ; wph_scol = (int *) malloc ((size_t)(cn + 1) * sizeof (int)) ;
+    if (!wph_sAp || !wph_sAi || !wph_sAx || !wph_sb || !wph_sx || !wph_srow || !wph_scol) {
+        fprintf (stderr, "WPH: alloc failed — dump disabled\n") ;
+        wph_on = 0 ;
+        return ;
+    }
+    wph_cap_n = cn ;
+    wph_cap_nnz = cz ;
+}
+
+/* Snapshot the matrix KLU is about to consume. Call AFTER LoadGmin_CSC,
+ * immediately BEFORE klu_refactor/klu_factor. */
+static void
+wph_snapshot (SMPmatrix *Matrix, int phase, double gmin)
+{
+    int n, nnz ;
+    if (wph_on < 0)
+        wph_init () ;
+    if (!wph_on)
+        return ;
+    n = Matrix->CKTkluN ;
+    if (n <= 0)
+        return ;
+    nnz = Matrix->CKTkluAp[n] ;
+    if (nnz <= 0 || nnz > 100000000)
+        return ; /* sanity guard — never touch the sim on a weird matrix */
+    wph_ensure (n, nnz) ;
+    if (!wph_on)
+        return ;
+    wph_phase = phase ;
+    wph_nsnap = n ;
+    wph_nnzsnap = nnz ;
+    wph_gmin = gmin ;
+    memcpy (wph_sAp, Matrix->CKTkluAp, (size_t)(n + 1) * sizeof (int)) ;
+    memcpy (wph_sAi, Matrix->CKTkluAi, (size_t) nnz * sizeof (int)) ;
+    memcpy (wph_sAx, Matrix->CKTkluAx, (size_t) nnz * sizeof (double)) ;
+    memcpy (wph_srow, Matrix->SPmatrix->IntToExtRowMap, (size_t)(n + 1) * sizeof (int)) ;
+    memcpy (wph_scol, Matrix->SPmatrix->IntToExtColMap, (size_t)(n + 1) * sizeof (int)) ;
+}
+
+/* Capture the internal-order RHS. Call after the RHS->CKTkluIntermediate
+ * mapping loop, BEFORE klu_solve (which overwrites the buffer). */
+static void
+wph_note_rhs (SMPmatrix *Matrix)
+{
+    if (wph_on < 0)
+        wph_init () ;
+    if (!wph_on || wph_phase < 0)
+        return ;
+    memcpy (wph_sb, Matrix->CKTkluIntermediate, (size_t) wph_nsnap * sizeof (double)) ;
+}
+
+/* Capture the KLU solution and write the record if scheduled. Call AFTER
+ * klu_solve. Fail-open: any I/O problem disables the dump, never the sim. */
+static void
+wph_flush (SMPmatrix *Matrix, int ret)
+{
+    struct timespec ts ;
+    char path[1200] ;
+    int32_t hdr[7] ;
+    int64_t cnt ;
+    double fd[2] ;
+    FILE *f ;
+
+    if (wph_on < 0)
+        wph_init () ;
+    if (!wph_on)
+        return ;
+    wph_count++ ;
+    if (wph_phase < 0)
+        return ; /* no factorization snapshot this iteration (e.g. solve-only path) */
+    if (wph_max > 0 && wph_dumped >= wph_max) {
+        wph_phase = -1 ;
+        return ;
+    }
+    if ((wph_count % wph_every) != 0) {
+        wph_phase = -1 ;
+        return ;
+    }
+    memcpy (wph_sx, Matrix->CKTkluIntermediate, (size_t) wph_nsnap * sizeof (double)) ;
+    snprintf (path, sizeof (path), "%s/wph_dump.bin", wph_dir) ;
+    f = fopen (path, "ab") ;
+    if (!f) {
+        fprintf (stderr, "WPH: cannot open %s — dump disabled\n", path) ;
+        wph_on = 0 ;
+        return ;
+    }
+    hdr[0] = 0x57504831 ; /* 'WPH1' */
+    hdr[1] = wph_nsnap ;
+    hdr[2] = wph_nnzsnap ;
+    hdr[3] = wph_phase ;
+    hdr[4] = ret ;
+    hdr[5] = (int32_t) Matrix->CKTkluCommon->status ;
+    hdr[6] = 0 ;
+    cnt = (int64_t) wph_count ;
+    clock_gettime (CLOCK_MONOTONIC, &ts) ;
+    fd[0] = wph_gmin ;
+    fd[1] = (double) ts.tv_sec + 1e-9 * (double) ts.tv_nsec ;
+    fwrite (hdr, sizeof (hdr), 1, f) ;
+    fwrite (&cnt, sizeof (cnt), 1, f) ;
+    fwrite (fd, sizeof (fd), 1, f) ;
+    fwrite (wph_sAp, sizeof (int), (size_t) wph_nsnap + 1, f) ;
+    fwrite (wph_sAi, sizeof (int), (size_t) wph_nnzsnap, f) ;
+    fwrite (wph_sAx, sizeof (double), (size_t) wph_nnzsnap, f) ;
+    fwrite (wph_sb, sizeof (double), (size_t) wph_nsnap, f) ;
+    fwrite (wph_sx, sizeof (double), (size_t) wph_nsnap, f) ;
+    fwrite (wph_srow, sizeof (int), (size_t) wph_nsnap + 1, f) ;
+    fwrite (wph_scol, sizeof (int), (size_t) wph_nsnap + 1, f) ;
+    fclose (f) ;
+    wph_dumped++ ;
+    wph_phase = -1 ;
+    if ((wph_dumped % 5000) == 0)
+        fprintf (stderr, "WPH: %ld records dumped\n", wph_dumped) ;
+}
+/* ================= end WP-H extraction hook ================= */
+
 void
 SMPmatrix_CSC (SMPmatrix *Matrix)
 {
@@ -238,6 +429,7 @@ SMPluFac (SMPmatrix *Matrix, double PivTol, double Gmin)
     {
         spSetReal (Matrix->SPmatrix) ;
         LoadGmin_CSC (Matrix->CKTdiag_CSC, Matrix->CKTkluN, Gmin) ;
+        wph_snapshot (Matrix, 0, Gmin) ; /* WP-H: capture matrix KLU is about to refactor */
         ret = klu_refactor (Matrix->CKTkluAp, Matrix->CKTkluAi, Matrix->CKTkluAx,
                             Matrix->CKTkluSymbolic, Matrix->CKTkluNumeric, Matrix->CKTkluCommon) ;
 
@@ -311,6 +503,7 @@ SMPreorder (SMPmatrix *Matrix, double PivTol, double PivRel, double Gmin)
         spSetReal (Matrix->SPmatrix) ;
         LoadGmin_CSC (Matrix->CKTdiag_CSC, Matrix->CKTkluN, Gmin) ;
         Matrix->CKTkluCommon->tol = PivRel ;
+        wph_snapshot (Matrix, 1, Gmin) ; /* WP-H: capture matrix KLU is about to factor */
 
         if (Matrix->CKTkluNumeric != NULL)
         {
@@ -422,7 +615,11 @@ SMPsolve (SMPmatrix *Matrix, double RHS[], double Spare[])
         for (i = Matrix->CKTkluN - 1 ; i >= 0 ; i--)
             Matrix->CKTkluIntermediate [i] = RHS [*(pExtOrder--)] ;
 
+        wph_note_rhs (Matrix) ; /* WP-H: capture internal-order RHS before the solve */
+
         ret = klu_solve (Matrix->CKTkluSymbolic, Matrix->CKTkluNumeric, Matrix->CKTkluN, 1, Matrix->CKTkluIntermediate, Matrix->CKTkluCommon) ;
+
+        wph_flush (Matrix, ret) ; /* WP-H: capture the KLU solution; write the record */
 
         pExtOrder = &Matrix->SPmatrix->IntToExtColMap [Matrix->CKTkluN] ;
         for (i = Matrix->CKTkluN - 1 ; i >= 0 ; i--)

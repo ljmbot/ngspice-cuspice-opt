@@ -11,11 +11,30 @@ Author: 1985 Thomas L. Quarles
 
 #include "ngspice/ngspice.h"
 #include "ngspice/cktdefs.h"
+#ifdef USE_CUSPICE
+#include "ngspice/smpdefs.h"
+/* maths/ni is not on the CUDA include path; the two runtime calls for the
+   pinned-memory optimization (perf idea #1) are declared by hand -- see
+   nireinit.c for the ABI note. */
+extern int cudaHostRegister(void *ptr, size_t size, unsigned int flags);
+extern int cudaHostUnregister(void *ptr);
+#define cudaHostRegisterDefault 0x00
+#endif
 
 
 void
 NIdestroy(CKTcircuit *ckt)
 {
+#ifdef USE_CUSPICE
+    /* Perf idea #1: release the page-locked registrations before the memory
+       is freed. CKTkluAx must be unpinned before SMPdestroy releases it. */
+    if (ckt->CKTmatrix && ckt->CKTmatrix->CKTkluAx)
+        cudaHostUnregister((void *)ckt->CKTmatrix->CKTkluAx);
+    if (ckt->CKTrhs)
+        cudaHostUnregister((void *)ckt->CKTrhs);
+    if (ckt->CKTrhsOld)
+        cudaHostUnregister((void *)ckt->CKTrhsOld);
+#endif
     if (ckt->CKTmatrix)
 	SMPdestroy(ckt->CKTmatrix);
     ckt->CKTmatrix = NULL;

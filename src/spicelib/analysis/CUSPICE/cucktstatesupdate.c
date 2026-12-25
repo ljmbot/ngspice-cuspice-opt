@@ -105,10 +105,56 @@ CKTcircuit *ckt
         size = (long unsigned int)ckt->CKTnumStates ;
         status = cudaMemcpy (ckt->d_CKTstate1, ckt->d_CKTstate0, size * sizeof(double), cudaMemcpyDeviceToDevice) ;
         CUDAMEMCPYCHECK (ckt->d_CKTstate1, size, double, status)
-    } else {
-        memcpy (ckt->CKTstate1, ckt->CKTstate0, (size_t) ckt->CKTnumStates * sizeof(double)) ;
     }
 
+    /* Mixed host/GPU circuits: models without CUDA support (MOS, diode, BJT,
+       switch, ...) keep their states in the HOST arrays, so these must be
+       handled in every case, not only when no GPU model is present. */
+    memcpy (ckt->CKTstate1, ckt->CKTstate0, (size_t) ckt->CKTnumStates * sizeof(double)) ;
+
+    return (OK) ;
+}
+
+/* DBGST: compare the GPU state mirror d_CKTstate0 against the host CKTstate0.
+   Called at transient entry to test whether the GPU state is in sync with the
+   (already verified-correct) host OP solution, or stale/zero. */
+int
+cuCKTstateSyncProbe
+(
+CKTcircuit *ckt
+)
+{
+    long unsigned int nst = ckt->CKTnumStates ;
+    long unsigned int ncmp, i ;
+    double dtemp[4096] ;
+    double maxdiff = 0.0, dd ;
+    long maxidx = -1, ndiff = 0, printed = 0 ;
+
+    ncmp = nst < 4096 ? nst : 4096 ;
+    cudaMemcpy (dtemp, ckt->d_CKTstate0, ncmp * sizeof(double), cudaMemcpyDeviceToHost) ;
+    for (i = 0; i < ncmp; i++) {
+        dd = ckt->CKTstate0[i] - dtemp[i] ;
+        if (dd < 0.0)
+            dd = -dd ;
+        if (dd > 1e-9)
+            ndiff++ ;
+        if (dd > maxdiff) {
+            maxdiff = dd ;
+            maxidx = (long) i ;
+        }
+    }
+    fprintf (stderr, "DBGST gpu nst=%lu ncmp=%lu maxdiff=%.9g maxidx=%ld ndiff(>1e-9)=%ld\n",
+             nst, ncmp, maxdiff, maxidx, ndiff) ;
+    for (i = 0; i < ncmp && printed < 25; i++) {
+        dd = ckt->CKTstate0[i] - dtemp[i] ;
+        if (dd < 0.0)
+            dd = -dd ;
+        if (dd > 1e-6) {
+            fprintf (stderr, "DBGST   slot[%lu] host=%.9g gpu=%.9g diff=%.3g\n",
+                     i, ckt->CKTstate0[i], dtemp[i], dd) ;
+            printed++ ;
+        }
+    }
     return (OK) ;
 }
 
@@ -127,13 +173,14 @@ CKTcircuit *ckt
             ckt->d_CKTstates [i + 1] = ckt->d_CKTstates [i] ;
 
         ckt->d_CKTstates [0] = temp ;
-    } else {
-        temp = ckt->CKTstates [ckt->CKTmaxOrder + 1] ;
-        for (i = ckt->CKTmaxOrder ; i >= 0 ; i--) {
-            ckt->CKTstates [i + 1] = ckt->CKTstates [i] ;
-        }
-        ckt->CKTstates [0] = temp ;
     }
+
+    /* Host states must rotate as well (see cuCKTstate01copy) */
+    temp = ckt->CKTstates [ckt->CKTmaxOrder + 1] ;
+    for (i = ckt->CKTmaxOrder ; i >= 0 ; i--) {
+        ckt->CKTstates [i + 1] = ckt->CKTstates [i] ;
+    }
+    ckt->CKTstates [0] = temp ;
 
     return (OK) ;
 }
@@ -155,10 +202,11 @@ CKTcircuit *ckt
 
         status = cudaMemcpy (ckt->d_CKTstate3, ckt->d_CKTstate1, size * sizeof(double), cudaMemcpyDeviceToDevice) ;
         CUDAMEMCPYCHECK (ckt->d_CKTstate3, size, double, status)
-    } else {
-        memcpy (ckt->CKTstate2, ckt->CKTstate1, (size_t) ckt->CKTnumStates * sizeof(double)) ;
-        memcpy (ckt->CKTstate3, ckt->CKTstate1, (size_t) ckt->CKTnumStates * sizeof(double)) ;
     }
+
+    /* Host states too (see cuCKTstate01copy) */
+    memcpy (ckt->CKTstate2, ckt->CKTstate1, (size_t) ckt->CKTnumStates * sizeof(double)) ;
+    memcpy (ckt->CKTstate3, ckt->CKTstate1, (size_t) ckt->CKTnumStates * sizeof(double)) ;
 
     return (OK) ;
 }

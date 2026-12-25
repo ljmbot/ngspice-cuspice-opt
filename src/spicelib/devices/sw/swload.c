@@ -132,6 +132,19 @@ SWload(GENmodel *inModel, CKTcircuit *ckt)
             ckt->CKTstate0[here->SWswitchstate] = current_state;
             ckt->CKTstate0[here->SWctrlvalue] = v_ctrl;
 
+#ifdef SWDEBUG
+            {
+                static int swdbg_count = 0;
+                if (swdbg_count < 12) {
+                    fprintf(stderr, "[SWDBG] mode=%d v_ctrl=%g Vt=%g Vh=%g state=%g prev=%g g_now=%g\n",
+                            (int)ckt->CKTmode, v_ctrl, model->SWvThreshold, model->SWvHysteresis,
+                            current_state, previous_state,
+                            (current_state == REALLY_ON || current_state == HYST_ON) ? model->SWonConduct : model->SWoffConduct);
+                    swdbg_count++;
+                }
+            }
+#endif
+
             if (current_state == REALLY_ON || current_state == HYST_ON)
                 g_now = model->SWonConduct;
             else

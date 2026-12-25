@@ -7,6 +7,7 @@ Author: 2014 Francesco Lannutti
 #include "ngspice/cktdefs.h"
 #include "cuda_runtime_api.h"
 #include "ngspice/macros.h"
+#include <float.h>
 
 /* cudaMemcpy MACRO to check it for errors --> CUDAMEMCPYCHECK(name of pointer, dimension, type, status) */
 #define CUDAMEMCPYCHECK(a, b, c, d) \
@@ -31,7 +32,13 @@ cuCKTtrunc
 CKTcircuit *ckt, double timetemp, double *timeStep
 )
 {
-    if (ckt->total_n_Ptr > 0 || ckt->total_n_PtrRHS > 0) {
+    /* total_n_timeSteps == 0 means no CUDA device reserved a candidate
+       timestep slot (e.g. a circuit mixing host-DEVtrunc devices such as
+       BJT with CUDA-only devices): the reduction below would then read
+       uninitialized device memory and return a garbage "minimum". Fall
+       back to the plain rule instead. */
+    if ((ckt->total_n_Ptr > 0 || ckt->total_n_PtrRHS > 0)
+        && ckt->total_n_timeSteps > 0) {
         long unsigned int size ;
         double timetempGPU ;
         int thread_x, thread_y, block_x ;
@@ -105,38 +112,25 @@ double *g_idata, double *g_odata, int n
 )
 {
     extern __shared__ double sdata [] ;
-    unsigned int i, tid ;
+    unsigned int i, tid, stride ;
 
     tid = threadIdx.y ;
-//    i = blockIdx.x * (blockDim.y * 2) + tid ;
     i = blockIdx.x * blockDim.y + tid ;
-    if (i < n)
-    {
-//        sdata [tid] = MIN (g_idata [i], g_idata [i + blockDim.y]) ;
-        sdata [tid] = g_idata [i] ;
-    }
+
+    /* Pad with +DBL_MAX so that partially filled blocks (n not a multiple of
+       blockDim.y, or n < 33) reduce correctly.  The previous version skipped
+       the whole warp stage when fewer than 33 elements were valid and
+       returned element 0 instead of the minimum. */
+    sdata [tid] = (i < n) ? g_idata [i] : DBL_MAX ;
     __syncthreads () ;
 
-    if ((tid < 128) && (i + 128 < n))
+    for (stride = blockDim.y / 2 ; stride > 0 ; stride >>= 1)
     {
-        sdata [tid] = MIN (sdata [tid], sdata [tid + 128]) ;
-    }
-    __syncthreads () ;
-
-    if ((tid < 64) && (i + 64 < n))
-    {
-        sdata [tid] = MIN (sdata [tid], sdata [tid + 64]) ;
-    }
-    __syncthreads () ;
-
-    if ((tid < 32) && (i + 32 < n))
-    {
-        sdata [tid] = MIN (sdata [tid], sdata [tid + 32]) ;
-        sdata [tid] = MIN (sdata [tid], sdata [tid + 16]) ;
-        sdata [tid] = MIN (sdata [tid], sdata [tid + 8]) ;
-        sdata [tid] = MIN (sdata [tid], sdata [tid + 4]) ;
-        sdata [tid] = MIN (sdata [tid], sdata [tid + 2]) ;
-        sdata [tid] = MIN (sdata [tid], sdata [tid + 1]) ;
+        if (tid < stride)
+        {
+            sdata [tid] = MIN (sdata [tid], sdata [tid + stride]) ;
+        }
+        __syncthreads () ;
     }
 
     if (tid == 0)

@@ -29,13 +29,7 @@ CKTic(CKTcircuit *ckt)
 #ifdef KLU
             if (ckt->CKTmatrix->CKTkluMODE) {
                 if (node->number > 0) {
-                    int i ;
-
-                    for (i = node->number - 1 ; i < node->number ; i++) {
-                        if (ckt->CKTmatrix->CKTkluAi [i] == node->number - 1) {
-                            node->ptr = &(ckt->CKTmatrix->CKTkluAx [i]) ;
-                        }
-                    }
+                    node->ptr = (double *)SMPfindElt(ckt->CKTmatrix, node->number, node->number, FALSE);
                 }
             } else {
                 node->ptr = SMPmakeElt(ckt->CKTmatrix,node->number,node->number);
@@ -54,13 +48,7 @@ CKTic(CKTcircuit *ckt)
 #ifdef KLU
                 if (ckt->CKTmatrix->CKTkluMODE) {
                     if (node->number > 0) {
-                        int i ;
-
-                        for (i = node->number - 1 ; i < node->number ; i++) {
-                            if (ckt->CKTmatrix->CKTkluAi [i] == node->number - 1) {
-                                node->ptr = &(ckt->CKTmatrix->CKTkluAx [i]) ;
-                            }
-                        }
+                        node->ptr = (double *)SMPfindElt(ckt->CKTmatrix, node->number, node->number, FALSE);
                     }
                 } else {
                     node->ptr = SMPmakeElt(ckt->CKTmatrix,node->number,
@@ -73,6 +61,8 @@ CKTic(CKTcircuit *ckt)
 
                 if(node->ptr == NULL) return(E_NOMEM);
             }
+            fprintf(stderr, "DBGIC[cktic] node=%d ic=%g ptr=%p\n",
+                    node->number, node->ic, (void *) node->ptr);
             ckt->CKTrhs[node->number] = node->ic;
         }
     }

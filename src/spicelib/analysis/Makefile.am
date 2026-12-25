@@ -121,7 +121,8 @@ libckt_la_SOURCES +=			\
 	CUSPICE/cucktsetup.c		\
 	CUSPICE/cucktstatesupdate.c	\
 	CUSPICE/cucktsystem.c		\
-	CUSPICE/cuckttrunc.cu
+	CUSPICE/cuckttrunc.cu		\
+	CUSPICE/cusparse_compat.c
 
 AM_CPPFLAGS += $(CUDA_CPPFLAGS)
 AM_LDFLAGS = $(CUDA_LIBS) -lcusparse
