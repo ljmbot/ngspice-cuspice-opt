@@ -64,6 +64,8 @@ libinp_la_SOURCES = \
 		inpsymt.c	\
 		inptyplk.c	\
 		ptcomp.c	\
+		ptcjit.c	\
+		ptcpriv.h	\
 		ptfuncs.c	\
 		sperror.c	\
 		inpxx.h

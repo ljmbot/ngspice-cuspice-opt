@@ -9,6 +9,7 @@ Author: 1985 Thomas L. Quarles
 #include "ngspice/cktdefs.h"
 #include "ngspice/ifsim.h"
 #include "ngspice/complex.h"
+#include "ngspice/ptcomp.h"
 
 
 /*
@@ -53,6 +54,10 @@ typedef struct sASRCinstance {
 #ifdef KLU
     BindElement **ASRCposBinding ;
 #endif
+
+    /* native code of the parse tree, called directly by ASRCload() */
+    int ASRCnatState;          /* 0: not looked up yet */
+    PTCnative ASRCnat;         /* ASRCnat.fn == NULL: go through IFeval() */
 
 } ASRCinstance;
 

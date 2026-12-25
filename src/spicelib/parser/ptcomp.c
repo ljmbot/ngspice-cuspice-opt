@@ -53,71 +53,18 @@
 #include "ngspice/ptcomp.h"
 #include "ngspice/cktdefs.h"
 #include "inpxx.h"
+#include "ptcpriv.h"
 
 
 extern double PTfudge_factor;
 
 
 /* ------------------------------------------------------------------ */
-/* the instruction set                                                 */
-/* ------------------------------------------------------------------ */
-
-enum {
-    PTC_END = 0,
-
-    /* results are tested against HUGE, like the interpreter does for
-     * operators and functions */
-    PTC_ADD, PTC_SUB, PTC_MUL, PTC_DIV,
-    PTC_MIN, PTC_MAX,
-    PTC_NEG, PTC_ABS, PTC_SGN, PTC_USTEP, PTC_URAMP, PTC_USTEP2,
-    PTC_EQ0, PTC_NE0, PTC_GT0, PTC_LT0, PTC_GE0, PTC_LE0,
-    PTC_SQRT,
-    PTC_CALL1,          /* fn(a)          */
-    PTC_CALL1P,         /* fn(a, data)    */
-    PTC_CALL2,          /* fn(a, b)       */
-
-    /* results are not tested (the interpreter does not either) */
-    PTC_TIME, PTC_TEMP, PTC_FREQ,
-    PTC_MOV,            /* dst = a                       */
-    PTC_SEL,            /* dst = (a != 0) ? b : c        */
-    PTC_JZ,             /* if (a == 0) goto b            */
-    PTC_JMP,            /* goto b                        */
-
-    /* pseudo operation, value numbering only: a lazily evaluated ternary */
-    PTC_TERN
-};
-
-#define PTC_CHECKED(op)   ((op) >= PTC_ADD && (op) <= PTC_CALL2)
-
-typedef struct PTCinsn {
-    int op;
-    int dst;
-    int a;
-    int b;
-    int c;
-    void (*fn)(void);
-    void *data;
-} PTCinsn;
-
-struct PTCprog {
-    int numVars;
-    int ninsn;
-    PTCinsn *code;
-    int nreg;
-    double *reg;        /* register file; [0, numVars) are the variables,
-                           constants are stored once at compile time */
-    char *isconst;
-    int resReg;
-    int *derivReg;
-};
-
-
-/* ------------------------------------------------------------------ */
 /* the virtual machine                                                 */
 /* ------------------------------------------------------------------ */
 
-static int
-ptc_exec(const PTCinsn *code, double *r, double fudge)
+int
+PTCexec(const PTCinsn *code, double *r, double fudge)
 {
     const PTCinsn *pc = code;
 
@@ -520,7 +467,7 @@ emit(PTCctx *c, int op, int a, int b, int cc, void (*fn)(void), void *data)
         memset(&mini[1], 0, sizeof(mini[1]));
         mini[1].op = PTC_END;
 
-        if (ptc_exec(mini, r, 0.0) == OK)
+        if (PTCexec(mini, r, 0.0) == OK)
             return const_reg(c, r[2]);
     }
 
@@ -747,6 +694,11 @@ PTCcompile(INPparseTree *pt)
     prog->isconst = c.isconst;
     prog->resReg = res;
     prog->derivReg = dreg;
+    prog->nat.fn = NULL;
+    prog->nat.k = NULL;
+    prog->nat.x = NULL;
+    prog->ext = NULL;
+    prog->natState = 0;
 
     txfree(c.vn);
 
@@ -763,12 +715,38 @@ PTCfree(PTCprog *prog)
     txfree(prog->reg);
     txfree(prog->isconst);
     txfree(prog->derivReg);
+    txfree(prog->ext);
     txfree(prog);
 }
 
 
+/* compile on first use */
+
+PTCprog *
+PTCprepare(INPparseTree *pt)
+{
+    if (pt->progState == 0) {
+        pt->progState = -1;
+        if (PTCmode() != PTC_MODE_OFF) {
+            pt->prog = PTCcompile(pt);
+            if (pt->prog) {
+                pt->progState = 1;
+                if (getenv("NGSPICE_PTCOMP_DUMP")) {
+                    INPptPrint("ptcomp: compiled tree = ", &pt->p);
+                    PTCdump(stdout, pt->prog);
+                }
+            }
+        }
+    }
+
+    return (pt->progState > 0) ? pt->prog : NULL;
+}
+
+
+/* run the program on the virtual machine */
+
 int
-PTCeval(PTCprog *prog, double gmin, double *result, double *vals, double *derivs)
+PTCevalVM(PTCprog *prog, double gmin, double *result, double *vals, double *derivs)
 {
     double * const r = prog->reg;
     const int n = prog->numVars;
@@ -781,7 +759,7 @@ PTCeval(PTCprog *prog, double gmin, double *result, double *vals, double *derivs
     /* leave the global in the state the interpreter would leave it in */
     PTfudge_factor = fudge;
 
-    if (ptc_exec(prog->code, r, fudge) != OK)
+    if (PTCexec(prog->code, r, fudge) != OK)
         return PTC_FALLBACK;
 
     *result = r[prog->resReg];
@@ -789,6 +767,39 @@ PTCeval(PTCprog *prog, double gmin, double *result, double *vals, double *derivs
         derivs[i] = r[prog->derivReg[i]];
 
     return OK;
+}
+
+
+/* run the native code of the program; the caller made sure there is some */
+
+int
+PTCevalNative(PTCprog *prog, double gmin, double *result, double *vals, double *derivs)
+{
+    const double fudge = gmin * 1.0e-20;
+
+    PTfudge_factor = fudge;
+
+    if (prog->nat.fn(vals, prog->nat.k, prog->nat.x, fudge, result, derivs) != 0)
+        return PTC_FALLBACK;
+
+    return OK;
+}
+
+
+int
+PTChasNative(const PTCprog *prog)
+{
+    return prog->nat.fn != NULL;
+}
+
+
+int
+PTCeval(PTCprog *prog, double gmin, double *result, double *vals, double *derivs)
+{
+    if (prog->nat.fn)
+        return PTCevalNative(prog, gmin, result, vals, derivs);
+
+    return PTCevalVM(prog, gmin, result, vals, derivs);
 }
 
 

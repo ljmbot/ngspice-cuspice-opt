@@ -21,10 +21,14 @@ ASRCparam(int param, IFvalue *value, GENinstance *fast, IFvalue *select)
     case ASRC_VOLTAGE:
         here->ASRCtype = ASRC_VOLTAGE;
         here->ASRCtree = value->tValue;
+        here->ASRCnatState = 0;
+        here->ASRCnat.fn = NULL;
         break;
     case ASRC_CURRENT:
         here->ASRCtype = ASRC_CURRENT;
         here->ASRCtree = value->tValue;
+        here->ASRCnatState = 0;
+        here->ASRCnat.fn = NULL;
         break;
     case ASRC_TC1:
         here->ASRCtc1 = value->rValue;

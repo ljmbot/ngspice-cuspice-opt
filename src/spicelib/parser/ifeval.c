@@ -46,20 +46,8 @@ IFeval(IFparseTree * tree, double gmin, double *result, double *vals,
 {
     INPparseTree *myTree = (INPparseTree *) tree;
 
-    if (myTree->progState == 0) {
-        /* first evaluation */
-        myTree->progState = -1;
-        if (PTCmode() != PTC_MODE_OFF) {
-            myTree->prog = PTCcompile(myTree);
-            if (myTree->prog) {
-                myTree->progState = 1;
-                if (getenv("NGSPICE_PTCOMP_DUMP")) {
-                    INPptPrint("ptcomp: compiled tree = ", tree);
-                    PTCdump(stdout, myTree->prog);
-                }
-            }
-        }
-    }
+    if (myTree->progState == 0)
+        PTCprepare(myTree);     /* first evaluation */
 
     if (myTree->progState > 0) {
         if (PTCmode() == PTC_MODE_CHECK)
@@ -72,24 +60,44 @@ IFeval(IFparseTree * tree, double gmin, double *result, double *vals,
 }
 
 
-/* self test (NGSPICE_PTCOMP=check): run the compiled program and the
+/* self test (NGSPICE_PTCOMP=check): run the compiled program -- on the
+ * virtual machine and, when there is some, as native code -- and the
  * interpreter side by side and insist on bitwise identical results */
+
+static unsigned long nchecked = 0, nfallback = 0, nnative = 0;
+
+static void
+IFevalCheckReport(void)
+{
+    fprintf(stderr, "\nptcomp self test: %lu evaluations identical (%lu of them also as native code), %lu error fallbacks\n",
+            nchecked, nnative, nfallback);
+}
 
 static int
 IFevalCheck(INPparseTree * myTree, double gmin, double *result, double *vals,
             double *derivs)
 {
-    static unsigned long nchecked = 0, nfallback = 0;
+    static int registered = 0;
+    const double mark = -12345.678;
     int n = myTree->p.numVars;
-    double cres = 0.0;
+    double cres = 0.0, nres = mark;
     double *cderivs = TMALLOC(double, n + 1);
+    double *nderivs = TMALLOC(double, n + 1);
     double *cvals = TMALLOC(double, n + 1);
-    int i, cerr, err, bad = 0;
+    int i, cerr, nerr = OK, err, bad = 0;
+    const int native = PTChasNative(myTree->prog);
 
-    for (i = 0; i < n; i++)
+    for (i = 0; i < n; i++) {
         cvals[i] = vals[i];
+        nderivs[i] = mark;
+    }
 
-    cerr = PTCeval(myTree->prog, gmin, &cres, cvals, cderivs);
+    cerr = PTCevalVM(myTree->prog, gmin, &cres, cvals, cderivs);
+
+    if (native) {
+        nerr = PTCevalNative(myTree->prog, gmin, &nres, cvals, nderivs);
+        nnative++;
+    }
 
     err = IFevalInterp(&myTree->p, gmin, result, vals, derivs);
 
@@ -112,24 +120,47 @@ IFevalCheck(INPparseTree * myTree, double gmin, double *result, double *vals,
         nfallback++;
     }
 
+    if (native && !bad) {
+        if (nerr != cerr) {
+            bad = 2;
+        } else if (nerr == OK) {
+            if (memcmp(&nres, result, sizeof(double)) != 0)
+                bad = 2;
+            for (i = 0; i < n; i++)
+                if (memcmp(&nderivs[i], &derivs[i], sizeof(double)) != 0)
+                    bad = 2;
+        } else {
+            /* backed off: nothing may have been stored */
+            if (memcmp(&nres, &mark, sizeof(double)) != 0)
+                bad = 2;
+            for (i = 0; i < n; i++)
+                if (memcmp(&nderivs[i], &mark, sizeof(double)) != 0)
+                    bad = 2;
+        }
+    }
+
     if (bad) {
-        fprintf(stderr, "\nptcomp self test FAILED (compiled rc %d, interpreter rc %d)\n", cerr, err);
+        fprintf(stderr, "\nptcomp self test FAILED (%s; virtual machine rc %d, native code rc %d, interpreter rc %d)\n",
+                bad == 2 ? "native code" : "virtual machine", cerr, native ? nerr : 0, err);
         INPptPrint("tree = ", &myTree->p);
         PTCdump(stderr, myTree->prog);
         for (i = 0; i < n; i++)
             fprintf(stderr, "  var%d = %.17g\n", i, vals[i]);
-        fprintf(stderr, "  value: compiled %.17g interpreter %.17g\n", cres, *result);
+        fprintf(stderr, "  value: virtual machine %.17g native code %.17g interpreter %.17g\n",
+                cres, nres, *result);
         for (i = 0; i < n; i++)
-            fprintf(stderr, "  d/dvar%d: compiled %.17g interpreter %.17g\n",
-                    i, cderivs[i], derivs[i]);
+            fprintf(stderr, "  d/dvar%d: virtual machine %.17g native code %.17g interpreter %.17g\n",
+                    i, cderivs[i], nderivs[i], derivs[i]);
         controlled_exit(EXIT_BAD);
     }
 
-    if ((nchecked + nfallback) % 20000000UL == 0)
-        fprintf(stderr, "\nptcomp self test: %lu evaluations identical, %lu error fallbacks\n",
-                nchecked, nfallback);
+    if (!registered) {
+        registered = 1;
+        atexit(IFevalCheckReport);
+    }
 
     txfree(cderivs);
+    txfree(nderivs);
     txfree(cvals);
 
     return err;
