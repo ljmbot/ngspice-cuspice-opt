@@ -788,6 +788,12 @@ struct  MatrixFrame
     int                          FillinsRemaining;
     struct FillinListNodeStruct *FirstFillinListNode;
     struct FillinListNodeStruct *LastFillinListNode;
+
+    /* flat numeric factorization and solve, see spflat.c */
+    struct spFlatStruct         *Flat;        /* the recorded program, or NULL */
+    int                          FlatEnable;  /* this matrix may use it */
+    int                          FlatFailed;  /* building the program failed */
+    int                          FlatLU;      /* Flat holds the current factors */
 };
 
 
@@ -805,6 +811,13 @@ extern void spcColExchange( MatrixPtr, int, int );
 extern void spcRowExchange( MatrixPtr, int, int );
 
 void spErrorMessage(MatrixPtr, FILE *, char *);
+
+/* spflat.c */
+extern void spFlatEnable( MatrixPtr );
+extern void spcFlatInvalidate( MatrixPtr );
+extern int  spcFlatFactor( MatrixPtr );
+extern int  spcFlatSolve( MatrixPtr, RealVector, RealVector );
+extern int  spcFlatClear( MatrixPtr );
 
 #endif
 

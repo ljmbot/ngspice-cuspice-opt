@@ -646,6 +646,10 @@ SMPnewMatrix (SMPmatrix *Matrix, int size)
 {
     int Error ;
     Matrix->SPmatrix = spCreate (size, 1, &Error) ;
+    /* circuit matrices use the flat factor/solve replay of spflat.c
+       (Sparse mode only; KLU has its own data structures) */
+    if (Matrix->SPmatrix != NULL)
+        spFlatEnable (Matrix->SPmatrix) ;
     return Error ;
 }
 

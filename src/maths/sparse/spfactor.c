@@ -199,6 +199,9 @@ spOrderAndFactor(MatrixPtr Matrix, RealNumber RHS[], RealNumber RelThreshold,
     /* Begin `spOrderAndFactor'. */
     assert( IS_VALID(Matrix) && !Matrix->Factored);
 
+    /* the pivot order and the fill-ins may change */
+    spcFlatInvalidate( Matrix );
+
     Matrix->Error = spOKAY;
     Size = Matrix->Size;
     if (RelThreshold <= 0.0)
@@ -330,6 +333,8 @@ spFactor(MatrixPtr Matrix)
     /* Begin `spFactor'. */
     assert( IS_VALID(Matrix) && !Matrix->Factored);
 
+    Matrix->FlatLU = NO;
+
     if (Matrix->NeedsOrdering) {
         return spOrderAndFactor( Matrix, NULL,
                                  0.0, 0.0, DIAG_PIVOTING_AS_DEFAULT );
@@ -344,6 +349,13 @@ spFactor(MatrixPtr Matrix)
         Matrix->Factored = YES;
         return (Matrix->Error = spOKAY);
     }
+
+    /* Replay the recorded operation sequence on contiguous storage
+     * (spflat.c): same arithmetic, same order, identical factors.  When it
+     * declines (zero pivot, no program) nothing has been touched and the
+     * code below does the work and the error reporting. */
+    if (Matrix->FlatEnable && spcFlatFactor( Matrix ))
+        return Matrix->Error;
 
     if (Matrix->Diag[1]->Real == 0.0) return ZeroPivot( Matrix, 1 );
     Matrix->Diag[1]->Real = 1.0 / Matrix->Diag[1]->Real;

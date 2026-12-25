@@ -182,6 +182,7 @@ spMNA_Preorder(MatrixPtr Matrix)
     int  Swapped, AnotherPassNeeded;
 
     /* Begin `spMNA_Preorder'. */
+    spcFlatInvalidate( Matrix );
     assert( IS_VALID(Matrix) && !Matrix->Factored );
 
     if (Matrix->RowsLinked) return;
@@ -1037,6 +1038,7 @@ spStripFills(MatrixPtr Matrix)
     struct FillinListNodeStruct  *pListNode;
 
     /* Begin `spStripFills'. */
+    spcFlatInvalidate( Matrix );
     assert( IS_SPARSE( Matrix ) );
     if (Matrix->Fillins == 0) return;
     Matrix->NeedsOrdering = YES;
@@ -1106,6 +1108,7 @@ void
 spStripMatrix(MatrixPtr Matrix)
 {
     /* Begin `spStripMatrix'. */
+    spcFlatInvalidate( Matrix );
     assert( IS_SPARSE( Matrix ) );
     if (Matrix->Elements == 0) return;
     Matrix->RowsLinked = NO;
@@ -1194,6 +1197,7 @@ spDeleteRowAndCol(MatrixPtr Matrix, int Row, int Col)
     ElementPtr  spcFindElementInCol();
 
     /* Begin `spDeleteRowAndCol'. */
+    spcFlatInvalidate( Matrix );
 
     assert( IS_SPARSE(Matrix) && Row > 0 && Col > 0 );
     assert( Row <= Matrix->ExtSize && Col <= Matrix->ExtSize );

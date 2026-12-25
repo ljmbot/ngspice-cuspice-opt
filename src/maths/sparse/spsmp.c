@@ -253,6 +253,9 @@ SMPnewMatrix(SMPmatrix *Matrix, int size)
 {
     int Error;
     Matrix->SPmatrix = spCreate( size, 1, &Error );
+    /* circuit matrices use the flat factor/solve replay of spflat.c */
+    if (Matrix->SPmatrix != NULL)
+        spFlatEnable( Matrix->SPmatrix );
     return Error;
 }
 

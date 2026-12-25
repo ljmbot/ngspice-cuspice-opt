@@ -142,6 +142,10 @@ spSolve(MatrixPtr Matrix, RealVector RHS, RealVector Solution,
         return;
     }
 
+    /* factored by spcFlatFactor(): replay the solve on contiguous storage */
+    if (Matrix->FlatLU && spcFlatSolve( Matrix, RHS, Solution ))
+        return;
+
     Intermediate = Matrix->Intermediate;
     Size = Matrix->Size;
 

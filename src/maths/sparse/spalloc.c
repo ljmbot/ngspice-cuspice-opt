@@ -172,6 +172,10 @@ spCreate(int Size, int Complex, int *pError)
     Matrix->Partitioned = NO;
     Matrix->RowsLinked = NO;
     Matrix->InternalVectorsAllocated = NO;
+    Matrix->Flat = NULL;
+    Matrix->FlatEnable = NO;
+    Matrix->FlatFailed = NO;
+    Matrix->FlatLU = NO;
     Matrix->SingularCol = 0;
     Matrix->SingularRow = 0;
     Matrix->Size = Size;
@@ -660,6 +664,8 @@ spDestroy(MatrixPtr Matrix)
 
     /* Begin `spDestroy'. */
     assert( IS_SPARSE( Matrix ) );
+
+    spcFlatInvalidate( Matrix );
 
     /* Deallocate the vectors that are located in the matrix frame. */
     SP_FREE( Matrix->IntToExtColMap );

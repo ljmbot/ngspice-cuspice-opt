@@ -116,6 +116,10 @@ spClear(MatrixPtr Matrix)
 	    }
 	}
     }
+    else if (Matrix->Flat != NULL && spcFlatClear( Matrix ))
+    {
+	/* all real parts cleared through the slot table of spflat.c */
+    }
     else
     {
 	for (I = Matrix->Size; I > 0; I--)
@@ -128,6 +132,7 @@ spClear(MatrixPtr Matrix)
 	    }
 	}
     }
+    Matrix->FlatLU = NO;
 
     /* Empty the trash. */
     Matrix->TrashCan.Real = 0.0;
@@ -772,6 +777,9 @@ spcCreateElement(MatrixPtr Matrix, int  Row, int  Col,
     ElementPtr  pCreatedElement;
 
     /* Begin `spcCreateElement'. */
+
+    /* the structure changes */
+    spcFlatInvalidate( Matrix );
 
     if (Matrix->RowsLinked)
     {

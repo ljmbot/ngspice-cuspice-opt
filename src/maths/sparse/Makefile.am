@@ -9,6 +9,7 @@ libsparse_la_SOURCES =	\
 	spdefs.h	\
 	spextra.c	\
 	spfactor.c	\
+	spflat.c	\
 	spoutput.c	\
 	spsolve.c	\
 	sputils.c
