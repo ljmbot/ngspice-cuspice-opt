@@ -12,6 +12,7 @@ pkginclude_HEADERS = \
 	ciderinp.h	\
 	cidersupt.h	\
 	cktdefs.h	\
+	niinline.h	\
 	cluster.h	\
 	cmconstants.h	\
 	cm.h		\

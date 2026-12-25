@@ -11,6 +11,7 @@ Modified: 2000 AlansFixes
 
 #include "ngspice/ngspice.h"
 #include "ngspice/cktdefs.h"
+#include "ngspice/niinline.h"
 #include "bjtdefs.h"
 #include "ngspice/const.h"
 #include "ngspice/trandefs.h"
@@ -698,12 +699,12 @@ next1:      vtn=vt*here->BJTtemissionCoeffF;
                         *(ckt->CKTstate1 + here->BJTqsub) =
                                 *(ckt->CKTstate0 + here->BJTqsub) ;
                     }
-                    error = NIintegrate(ckt,&geq,&ceq,capbe,here->BJTqbe);
+                    error = NIintegrateInline(ckt,&geq,&ceq,capbe,here->BJTqbe);
                     if(error) return(error);
                     geqcb=geqcb*ckt->CKTag[0];
                     gpi=gpi+geq;
                     cb=cb+*(ckt->CKTstate0 + here->BJTcqbe);
-                    error = NIintegrate(ckt,&geq,&ceq,capbc,here->BJTqbc);
+                    error = NIintegrateInline(ckt,&geq,&ceq,capbc,here->BJTqbc);
                     if(error) return(error);
                     gmu=gmu+geq;
                     cb=cb+*(ckt->CKTstate0 + here->BJTcqbc);
@@ -733,9 +734,9 @@ next1:      vtn=vt*here->BJTtemissionCoeffF;
              *      charge storage for c-s and b-x junctions
              */
             if(ckt->CKTmode & (MODETRAN | MODEAC)) {
-                error = NIintegrate(ckt,&gcsub,&ceq,capsub,here->BJTqsub);
+                error = NIintegrateInline(ckt,&gcsub,&ceq,capsub,here->BJTqsub);
                 if(error) return(error);
-                error = NIintegrate(ckt,&geqbx,&ceq,capbx,here->BJTqbx);
+                error = NIintegrateInline(ckt,&geqbx,&ceq,capbx,here->BJTqbx);
                 if(error) return(error);
                 if(ckt->CKTmode & MODEINITTRAN) {
                     *(ckt->CKTstate1 + here->BJTcqbx) =

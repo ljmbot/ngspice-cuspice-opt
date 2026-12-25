@@ -9,6 +9,7 @@ Modified by Paolo Nenzi 2003 and Dietmar Warning 2012
 #include <float.h>
 #include "ngspice/devdefs.h"
 #include "ngspice/cktdefs.h"
+#include "ngspice/niinline.h"
 #include "diodefs.h"
 #include "ngspice/const.h"
 #include "ngspice/trandefs.h"
@@ -413,7 +414,7 @@ next1:      if (model->DIOsatSWCurGiven) {              /* sidewall current */
                         *(ckt->CKTstate1 + here->DIOcapCharge) =
                                 *(ckt->CKTstate0 + here->DIOcapCharge);
                     }
-                    error = NIintegrate(ckt,&geq,&ceq,capd,here->DIOcapCharge);
+                    error = NIintegrateInline(ckt,&geq,&ceq,capd,here->DIOcapCharge);
                     if(error) return(error);
                     gd=gd+geq;
                     cd=cd+*(ckt->CKTstate0 + here->DIOcapCurrent);

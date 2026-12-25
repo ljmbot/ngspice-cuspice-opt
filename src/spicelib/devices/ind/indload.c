@@ -9,6 +9,7 @@ Author: 1985 Thomas L. Quarles
 
 #include "ngspice/ngspice.h"
 #include "ngspice/cktdefs.h"
+#include "ngspice/niinline.h"
 #include "inddefs.h"
 #include "ngspice/trandefs.h"
 #include "ngspice/sperror.h"
@@ -114,7 +115,7 @@ INDload(GENmodel *inModel, CKTcircuit *ckt)
 #endif /*PREDICTOR*/
                 m = (here->INDm);
                 newmind = here->INDinduct/m;
-                error=NIintegrate(ckt,&req,&veq,newmind,here->INDflux);
+                error=NIintegrateInline(ckt,&req,&veq,newmind,here->INDflux);
                 if(error) return(error);
             }
 

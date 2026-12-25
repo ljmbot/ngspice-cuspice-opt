@@ -6,6 +6,7 @@ Modified: 2000 AlansFixes
 
 #include "ngspice/ngspice.h"
 #include "ngspice/cktdefs.h"
+#include "ngspice/niinline.h"
 #include "ngspice/devdefs.h"
 #include "mos1defs.h"
 #include "ngspice/trandefs.h"
@@ -691,13 +692,13 @@ next1:      if(vbs <= -3*vt) {
 
                     /* integrate the capacitors and save results */
 
-                    error = NIintegrate(ckt,&geq,&ceq,here->MOS1capbd,
+                    error = NIintegrateInline(ckt,&geq,&ceq,here->MOS1capbd,
 					here->MOS1qbd);
                     if(error) return(error);
                     here->MOS1gbd += geq;
                     here->MOS1cbd += *(ckt->CKTstate0 + here->MOS1cqbd);
                     here->MOS1cd -= *(ckt->CKTstate0 + here->MOS1cqbd);
-                    error = NIintegrate(ckt,&geq,&ceq,here->MOS1capbs,
+                    error = NIintegrateInline(ckt,&geq,&ceq,here->MOS1capbs,
 					here->MOS1qbs);
                     if(error) return(error);
                     here->MOS1gbs += geq;
@@ -859,11 +860,11 @@ next1:      if(vbs <= -3*vt) {
                  *    calculate equivalent conductances and currents for
                  *    meyer"s capacitors
                  */
-                error = NIintegrate(ckt,&gcgs,&ceqgs,capgs,here->MOS1qgs);
+                error = NIintegrateInline(ckt,&gcgs,&ceqgs,capgs,here->MOS1qgs);
                 if(error) return(error);
-                error = NIintegrate(ckt,&gcgd,&ceqgd,capgd,here->MOS1qgd);
+                error = NIintegrateInline(ckt,&gcgd,&ceqgd,capgd,here->MOS1qgd);
                 if(error) return(error);
-                error = NIintegrate(ckt,&gcgb,&ceqgb,capgb,here->MOS1qgb);
+                error = NIintegrateInline(ckt,&gcgb,&ceqgb,capgb,here->MOS1qgb);
                 if(error) return(error);
                 ceqgs=ceqgs-gcgs*vgs+ckt->CKTag[0]* 
 		    *(ckt->CKTstate0 + here->MOS1qgs);
