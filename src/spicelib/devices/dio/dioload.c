@@ -6,6 +6,7 @@ Modified by Paolo Nenzi 2003 and Dietmar Warning 2012
 **********/
 
 #include "ngspice/ngspice.h"
+#include <float.h>
 #include "ngspice/devdefs.h"
 #include "ngspice/cktdefs.h"
 #include "diodefs.h"
@@ -60,6 +61,7 @@ DIOload(GENmodel *inModel, CKTcircuit *ckt)
     int Check;
     int error;
     int SenCond=0;    /* sensitivity condition */
+    int swIsZero;     /* the sidewall capacitance terms are zero, not computed */
     double diffcharge, diffchargeSW, deplcharge, deplchargeSW, diffcap, diffcapSW, deplcap, deplcapSW;
 
     /*  loop through all the diode models */
@@ -318,11 +320,33 @@ next1:      if (model->DIOsatSWCurGiven) {              /* sidewall current */
                     deplcap = czof2*(here->DIOtF3+here->DIOtGradingCoeff*vd/here->DIOtJctPot);
                 }
                 czeroSW=here->DIOtJctSWCap;
+                swIsZero = 0;
                 if (vd < here->DIOtDepSWCap){
                     argSW=1-vd/here->DIOtJctSWPot;
-                    sargSW=exp(-model->DIOgradingSWCoeff*log(argSW));
-                    deplchargeSW = here->DIOtJctSWPot*czeroSW*(1-argSW*sargSW)/(1-model->DIOgradingSWCoeff);
-                    deplcapSW = czeroSW*sargSW;
+                    /* Without a sidewall capacitance (the usual case) the
+                     * charge and the capacitance below are zero times
+                     * something, and that something costs a logarithm and
+                     * an exponential.  They are skipped when the result is
+                     * known to be a zero all the same: argSW, the grading
+                     * coefficient and the potential are such that sargSW
+                     * and everything else is finite, and the division is
+                     * not by zero.  The capacitance is then +0 exactly.
+                     * The charge is a zero of unknown sign, which only
+                     * shows when it is added to -0: see below. */
+                    if (czeroSW == 0.0 && !signbit(czeroSW) &&
+                        argSW >= 1e-3 && argSW <= 1e12 &&
+                        fabs(model->DIOgradingSWCoeff) <= 20.0 &&
+                        (1-model->DIOgradingSWCoeff) != 0.0 &&
+                        fabs(here->DIOtJctSWPot) <= DBL_MAX)
+                    {
+                        swIsZero = 1;
+                        deplchargeSW = 0.0;
+                        deplcapSW = 0.0;
+                    } else {
+                        sargSW=exp(-model->DIOgradingSWCoeff*log(argSW));
+                        deplchargeSW = here->DIOtJctSWPot*czeroSW*(1-argSW*sargSW)/(1-model->DIOgradingSWCoeff);
+                        deplcapSW = czeroSW*sargSW;
+                    }
                 } else {
                     czof2SW=czeroSW/here->DIOtF2SW;
                     deplchargeSW = czeroSW*here->DIOtF1+czof2SW*(here->DIOtF3SW*(vd-here->DIOtDepSWCap)+
@@ -332,6 +356,16 @@ next1:      if (model->DIOsatSWCurGiven) {              /* sidewall current */
 
                 diffcharge = here->DIOtTransitTime*cdb;
                 diffchargeSW = here->DIOtTransitTime*cdsw;
+                if (swIsZero) {
+                    /* the sum below, up to the sidewall term */
+                    const double partial = diffcharge + diffchargeSW + deplcharge;
+                    if (partial == 0.0 && signbit(partial)) {
+                        /* -0 plus a zero: now its sign matters */
+                        sargSW=exp(-model->DIOgradingSWCoeff*log(argSW));
+                        deplchargeSW = here->DIOtJctSWPot*czeroSW*(1-argSW*sargSW)/(1-model->DIOgradingSWCoeff);
+                        deplcapSW = czeroSW*sargSW;
+                    }
+                }
                 *(ckt->CKTstate0 + here->DIOcapCharge) =
                         diffcharge + diffchargeSW + deplcharge + deplchargeSW;
 
