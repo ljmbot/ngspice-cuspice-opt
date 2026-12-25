@@ -63,6 +63,7 @@ libinp_la_SOURCES = \
 		inpptree-parser-y.h \
 		inpsymt.c	\
 		inptyplk.c	\
+		ptcomp.c	\
 		ptfuncs.c	\
 		sperror.c	\
 		inpxx.h

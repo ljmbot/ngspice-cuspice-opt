@@ -9,6 +9,7 @@ Author: 1987 Wayne A. Christopher, U. C. Berkeley CAD Group
 #include "ngspice/iferrmsg.h"
 #include "ngspice/inpdefs.h"
 #include "ngspice/inpptree.h"
+#include "ngspice/ptcomp.h"
 #include "inpxx.h"
 
 #include "inpptree-parser.h"
@@ -1415,6 +1416,8 @@ void INPfreeTree(IFparseTree *ptree)
         dec_usage(pt->derivs[i]);
 
     dec_usage(pt->tree);
+
+    PTCfree(pt->prog);
 
     txfree(pt->derivs);
     txfree(pt->p.varTypes);

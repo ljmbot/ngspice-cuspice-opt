@@ -31,6 +31,8 @@ typedef struct INPparseTree {
     IFparseTree p;
     struct INPparseNode *tree;  /* The real stuff. */
     struct INPparseNode **derivs;   /* The derivative parse trees. */
+    struct PTCprog *prog;       /* tree and derivs compiled (ptcomp.c), or NULL */
+    int progState;              /* 0: not tried yet, 1: compiled, -1: use the interpreter */
 } INPparseTree;
 
 /* This is what is passed as the actual parameter value.  The fields will all

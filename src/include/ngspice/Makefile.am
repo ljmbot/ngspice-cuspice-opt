@@ -54,6 +54,7 @@ pkginclude_HEADERS = \
 	graph.h		\
 	grid.h		\
 	hash.h		\
+	hottimer.h	\
 	hlpdefs.h	\
 	iferrmsg.h	\
 	ifsim.h		\
@@ -98,6 +99,7 @@ pkginclude_HEADERS = \
 	plot.h		\
 	pnode.h		\
 	profile.h	\
+	ptcomp.h	\
 	pssdefs.h	\
 	pzdefs.h	\
 	randnumb.h	\
