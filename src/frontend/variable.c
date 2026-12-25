@@ -514,7 +514,19 @@ cp_getvar(char *name, enum cp_types type, void *retval)
     struct variable *v;
     struct variable *uv1;
 
-    uv1 = cp_usrvars();
+    /* cp_usrvars() builds a list with the variables plots, curplot,
+     * curplottitle, curplotname and curplotdate, which costs a handful of
+     * allocations -- and this function is called for every accepted time
+     * point of a transient analysis (check_autostop()).  The list cannot
+     * hold any other name, so there is no need for it when somebody asks
+     * for another one.  (With variables in the environment of the current
+     * plot cp_enqvar() may hand out those instead: leave that case alone.) */
+    if ((plot_cur && plot_cur->pl_env) ||
+        eq(name, "plots") || eq(name, "curplot") || eq(name, "curplottitle") ||
+        eq(name, "curplotname") || eq(name, "curplotdate"))
+        uv1 = cp_usrvars();
+    else
+        uv1 = NULL;
 
 #ifdef TRACE
     /* SDB debug statement */

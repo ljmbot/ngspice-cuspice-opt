@@ -82,6 +82,40 @@ int fixme_inoise_type = SV_NOTYPE;
 
 
 static clock_t lastclock, currclock;
+
+/* The reference value is printed to the screen every quarter of a second
+ * of CPU time.  Asking for the CPU time is a system call, which is a lot
+ * for a simulation that produces tens of thousands of points per second:
+ * the clock is only looked at every so many points, often enough for
+ * about twenty looks per quarter of a second, and at every point when the
+ * points are slow in coming.  Returns TRUE when it is time to print. */
+static bool
+progress_due(void)
+{
+    static unsigned skip = 0, every = 1;
+    static clock_t lastlook;
+    const clock_t period = (clock_t) (0.25 * CLOCKS_PER_SEC);
+    clock_t since;
+
+    if (++skip < every)
+        return FALSE;
+    skip = 0;
+
+    currclock = clock();
+    since = currclock - lastlook;
+    lastlook = currclock;
+
+    if (since < 0 || since * 5 > period)
+        every = (every > 1) ? every / 2 : 1;
+    else if (since * 20 < period && every < 4096)
+        every *= 2;
+
+    if ((currclock - lastclock) > (0.25 * CLOCKS_PER_SEC)) {
+        lastclock = currclock;
+        return TRUE;
+    }
+    return FALSE;
+}
 static double *rowbuf;
 static size_t column, rowbuflen;
 
@@ -554,11 +588,9 @@ OUTpData(runDesc *plotPtr, IFvalue *refValue, IFvalue *valuePtr)
                     too much CPU time  */
 #ifndef HAS_WINGUI
                 if (!orflag) {
-                    currclock = clock();
-                    if ((currclock-lastclock) > (0.25*CLOCKS_PER_SEC)) {
+                    if (progress_due()) {
                         fprintf(stderr, " Reference value : % 12.5e\r",
                                 refValue->cValue.real);
-                        lastclock = currclock;
                     }
                 }
 #endif
@@ -569,11 +601,9 @@ OUTpData(runDesc *plotPtr, IFvalue *refValue, IFvalue *valuePtr)
                 fileAddRealValue(run->fp, run->binary, refValue->rValue);
 #ifndef HAS_WINGUI
                 if (!orflag) {
-                    currclock = clock();
-                    if ((currclock-lastclock) > (0.25*CLOCKS_PER_SEC)) {
+                    if (progress_due()) {
                         fprintf(stderr, " Reference value : % 12.5e\r",
                                 refValue->rValue);
-                        lastclock = currclock;
                     }
                 }
 #endif
@@ -654,8 +684,7 @@ OUTpData(runDesc *plotPtr, IFvalue *refValue, IFvalue *valuePtr)
 
 #ifndef HAS_WINGUI
         if (!orflag) {
-            currclock = clock();
-            if ((currclock-lastclock) > (0.25*CLOCKS_PER_SEC)) {
+            if (progress_due()) {
                 if (run->isComplex) {
                     fprintf(stderr, " Reference value : % 12.5e\r",
                             refValue ? refValue->cValue.real : NAN);
@@ -663,7 +692,6 @@ OUTpData(runDesc *plotPtr, IFvalue *refValue, IFvalue *valuePtr)
                     fprintf(stderr, " Reference value : % 12.5e\r",
                             refValue ? refValue->rValue : NAN);
                 }
-                lastclock = currclock;
             }
         }
 #endif
