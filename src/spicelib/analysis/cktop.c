@@ -97,7 +97,7 @@ CKTconvTest (CKTcircuit *ckt)
 
     for (i = 0; i < DEVmaxnum; i++) {
 
-        if (DEVices[i] && DEVices[i]->DEVconvTest && ckt->CKThead[i]) {
+        if (ckt->CKThead[i] && DEVices[i] && DEVices[i]->DEVconvTest) {
             int error = DEVices[i]->DEVconvTest (ckt->CKThead[i], ckt);
             if (error)
                 return error;

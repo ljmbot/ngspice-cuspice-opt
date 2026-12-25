@@ -30,7 +30,7 @@ CKTaccept(CKTcircuit *ckt)
 
     devs = devices();
     for (i = 0; i < DEVmaxnum; i++) {
-        if ( devs[i] && devs[i]->DEVaccept && ckt->CKThead[i] ) {
+        if ( ckt->CKThead[i] && devs[i] && devs[i]->DEVaccept ) {
             error = devs[i]->DEVaccept (ckt, ckt->CKThead[i]);
             if (error)
 		return(error);

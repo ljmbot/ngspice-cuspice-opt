@@ -47,7 +47,7 @@ CKTtrunc (CKTcircuit *ckt, double *timeStep)
     timetemp = HUGE ;
     for (i = 0 ; i < DEVmaxnum ; i++)
     {
-        if (DEVices[i] && DEVices[i]->DEVtrunc && ckt->CKThead[i])
+        if (ckt->CKThead[i] && DEVices[i] && DEVices[i]->DEVtrunc)
         {
 
 #ifdef STEPDEBUG

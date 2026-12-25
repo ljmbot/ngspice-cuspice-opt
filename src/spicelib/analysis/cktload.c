@@ -108,7 +108,8 @@ CKTload(CKTcircuit *ckt)
 #ifdef USE_CUSPICE
         if (DEVices[i] && DEVices[i]->DEVload && ckt->CKThead[i] && ckt->CKThead[i]->has_cuda) {
 #else
-        if (DEVices[i] && DEVices[i]->DEVload && ckt->CKThead[i]) {
+        /* the circuit first: most device types have no instances in it */
+        if (ckt->CKThead[i] && DEVices[i] && DEVices[i]->DEVload) {
 #endif
 
             error = DEVices[i]->DEVload (ckt->CKThead[i], ckt);
