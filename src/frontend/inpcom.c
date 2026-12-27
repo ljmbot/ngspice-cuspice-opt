@@ -121,6 +121,7 @@ static void inp_compat(struct card *deck);
 static void inp_bsource_compat(struct card *deck);
 static bool inp_temper_compat(struct card *card);
 static void inp_dot_if(struct card *deck);
+static void inp_remove_braces(char *expr);
 static char *inp_modify_exp(char* expression);
 static struct func_temper *inp_new_func(char *funcname, char *funcbody, struct card *card,
                                         int *sub_count, int subckt_depth);
@@ -4293,7 +4294,7 @@ inp_compat(struct card *card)
                 /* remove '{' and '}' from expression */
                 if ((str_ptr = strchr(expression, '{')) != NULL)
                     *str_ptr = ' ';
-                if ((str_ptr = strchr(expression, '}')) != NULL)
+                if ((str_ptr = strrchr(expression, '}')) != NULL)
                     *str_ptr = ' ';
                 /* cut_line may now have a '=', if yes, it will have '{' and '}'
                    (braces around token after '=') */
@@ -4455,7 +4456,7 @@ inp_compat(struct card *card)
                 /* remove '{' and '}' from expression */
                 if ((str_ptr = strchr(expression, '{')) != NULL)
                     *str_ptr = ' ';
-                if ((str_ptr = strchr(expression, '}')) != NULL)
+                if ((str_ptr = strrchr(expression, '}')) != NULL)
                     *str_ptr = ' ';
                 /* cut_line may now have a '=', if yes, it will have '{' and '}'
                    (braces around token after '=') */
@@ -5296,6 +5297,59 @@ inp_temper_compat(struct card *card)
 }
 
 
+/* Remove the braces of an expression that is not parsed in numparam.
+ * {expr} is a value of its own: a*{b-c} is a*(b-c), not a*b-c. So a pair
+ * of braces becomes a pair of parentheses if there is an operator inside
+ * and something else around it. Otherwise it becomes blanks, also after
+ * the '=' of an assignment like tc1={...}.
+ */
+
+static void
+inp_remove_braces(char *expr)
+{
+    char *s;
+
+    for (s = expr; *s; s++) {
+
+        char *e, *before, *after;
+        int level = 0;
+        bool op = FALSE, assign;
+
+        if (*s == '}')          /* without a partner */
+            *s = ' ';
+        if (*s != '{')
+            continue;
+
+        for (e = s; *e; e++)
+            if (*e == '{')
+                level++;
+            else if (*e == '}') {
+                if (--level == 0)
+                    break;
+            } else if (strchr("+-*/^?:<>=!&|", *e))
+                op = TRUE;
+
+        if (!*e) {              /* without a partner */
+            *s = ' ';
+            continue;
+        }
+
+        before = skip_back_ws(s, expr);
+        after = skip_ws(e + 1);
+        assign = before > expr && before[-1] == '=' &&
+            !(before - 1 > expr && strchr("=<>!", before[-2]));
+
+        if (op && !assign && (before > expr || *after)) {
+            *s = '(';
+            *e = ')';
+        } else {
+            *s = ' ';
+            *e = ' ';
+        }
+    }
+}
+
+
 /* lines containing expressions with keyword 'temper':
  * no parsing in numparam code, just replacement of parameters.
  * Parsing done with B source parser in function inp_parse_temper
@@ -5316,9 +5370,7 @@ inp_modify_exp(char* expr)
     wordlist *wl = NULL, *wlist = NULL;
 
     /* scan the expression and remove all '{' and '}' */
-    for (s = expr; *s; s++)
-        if ((*s == '{') || (*s == '}'))
-            *s = ' ';
+    inp_remove_braces(expr);
 
     /* scan the expression */
     s = expr;
