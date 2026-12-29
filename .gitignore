@@ -62,3 +62,15 @@ Makefile.in
 /debug*
 
 /visualc-tcl*
+
+# fork additions: runtime / build artefacts
+server/data/
+server/data2/
+server/*.log
+server/*.so
+server/jail
+tools/rawcmp
+tools/libsprof.so
+bin/
+runs/
+*.raw

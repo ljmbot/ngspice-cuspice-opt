@@ -1,0 +1,117 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Simulation server</title>
+<style>
+:root{--bg:#f5f6f4;--panel:#fff;--line:#d3d8d2;--text:#1c2420;--dim:#59645d;--accent:#0b6244;--accent2:#084c35;--bad:#a3271d;--badbg:#fbeceb;--warn:#7a4d00;--warnbg:#fdf4e0;--sel:#e4f0ea}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--text);font:15px/1.45 system-ui,"Segoe UI",Ubuntu,sans-serif}
+header{display:flex;gap:8px 20px;align-items:center;flex-wrap:wrap;padding:8px 20px;background:var(--panel);border-bottom:1px solid var(--line)}
+h1{font-size:18px;margin:0}h2{font-size:16px;margin:0 0 10px}nav{display:flex;gap:4px}
+nav button{background:none;border:0;border-bottom:3px solid transparent;color:var(--dim);border-radius:0}nav button[aria-current=true]{color:var(--text);border-color:var(--accent);font-weight:600}
+#info{margin-left:auto;color:var(--dim);font-size:13px}
+main{display:grid;grid-template-columns:minmax(300px,400px) minmax(0,1fr);gap:16px;padding:16px 20px;max-width:1700px;margin:auto}
+section{background:var(--panel);border:1px solid var(--line);border-radius:6px;padding:16px;min-width:0}.stack{display:grid;gap:16px;align-content:start;min-width:0}
+button,.file{font:inherit;min-height:40px;padding:6px 14px;border:1px solid var(--line);border-radius:5px;background:var(--panel);color:var(--text);cursor:pointer}
+button.main{background:var(--accent);border-color:var(--accent);color:#fff;font-weight:600}button.main:hover{background:var(--accent2)}button:hover{border-color:var(--dim)}button:disabled{opacity:.5;cursor:default}
+:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+label{display:block;font-size:13px;color:var(--dim);margin:10px 0 4px}input,select,textarea{font:inherit;width:100%;padding:8px;border:1px solid var(--line);border-radius:5px;background:#fff;color:var(--text)}
+textarea,pre{font:13px/1.4 ui-monospace,Consolas,"Ubuntu Mono",monospace}textarea{min-height:170px;resize:vertical}pre{white-space:pre-wrap;overflow-wrap:anywhere;background:var(--bg);padding:10px;border-radius:5px;max-height:340px;overflow:auto;margin:8px 0 0}
+input[type=checkbox]{width:18px;height:18px;margin:0}.check{display:flex;gap:8px;align-items:center;min-height:32px;color:var(--text);font-size:14px;margin:0}
+.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}.row>.grow{flex:1;min-width:130px}
+.job{display:block;width:100%;text-align:left;border:0;border-top:1px solid var(--line);border-radius:0;padding:8px 6px}.job[aria-current=true]{background:var(--sel)}.job b{font-weight:600;overflow-wrap:anywhere}.job small,.dim{color:var(--dim);font-size:13px}
+.st{float:right;font-size:13px;margin-left:8px}.done{color:var(--accent)}.failed{color:var(--bad)}.running,.queued{color:var(--warn)}
+progress{width:100%;height:6px;accent-color:var(--accent)}
+.note{padding:10px 12px;border-radius:5px;margin-top:10px;font-size:14px;overflow-wrap:anywhere}.bad{background:var(--badbg);color:var(--bad)}.warn{background:var(--warnbg);color:var(--warn)}.note ul{margin:4px 0;padding-left:18px}
+table{border-collapse:collapse;width:100%;font-size:14px}th,td{text-align:left;padding:6px 8px;border-top:1px solid var(--line);vertical-align:top}th{color:var(--dim);font-weight:500}td.n{font-variant-numeric:tabular-nums;white-space:nowrap}.scroll{overflow-x:auto}
+#vars{display:flex;flex-wrap:wrap;gap:0 14px;max-height:140px;overflow:auto;border:1px solid var(--line);border-radius:5px;padding:4px 10px;margin:8px 0}
+canvas{display:block;width:100%;height:380px;touch-action:none;cursor:crosshair}
+[hidden]{display:none!important}a{color:var(--accent)}
+#login{max-width:420px;margin:10vh auto}
+@media(max-width:850px){main{grid-template-columns:minmax(0,1fr);padding:12px}#info{margin:0;width:100%}canvas{height:280px}}
+</style></head><body>
+<div id="login" hidden><section><h1>Simulation server</h1><form><label for="key">Access key</label><input id="key" type="password" autocomplete="current-password" required><p id="loginerr" class="note bad" role="alert" hidden></p><p><button class="main">Open</button></p></form></section></div>
+<div id="app" hidden>
+<header><h1>Simulation server</h1><nav><button data-tab="sim" aria-current="true">Simulations</button><button data-tab="lib">Model library</button></nav><span id="info"></span></header>
+<main id="sim">
+ <div class="stack">
+ <section><h2>New simulation</h2><form id="new">
+  <div class="row"><input type="file" id="nfile" aria-label="Netlist file"></div>
+  <label for="ntext">Netlist (choose a file or paste)</label><textarea id="ntext" spellcheck="false"></textarea>
+  <label for="mfiles">Model files for this job only (.lib, .mod, .inc, .zip)</label><input type="file" id="mfiles" multiple>
+  <div class="row"><div class="grow"><label for="jname">Name</label><input id="jname"></div><div class="grow"><label for="compat">Model dialect</label><select id="compat"><option value="all">LTspice / general</option><option value="ps">PSpice</option><option value="hs">HSPICE</option><option value="spice3">Spice 3</option></select></div></div>
+  <p class="row"><button class="main">Run</button><button type="button" id="check">Check only</button></p>
+  <div id="report" role="status"></div></form></section>
+ <section><h2>Jobs</h2><div id="jobs"></div></section>
+ </div>
+ <section id="detail"><p class="dim">Choose a job to see its results.</p></section>
+</main>
+<main id="lib" hidden>
+ <section><h2>Add models</h2><form id="addlib"><input type="file" id="lfiles" multiple required aria-label="Model files">
+  <label for="lwho">Your name</label><input id="lwho"><label for="lnote">Note (source, part numbers)</label><input id="lnote">
+  <label class="check"><input type="checkbox" id="lrep">Replace files with the same name</label>
+  <p><button class="main">Add to library</button></p><div id="libmsg" role="status"></div></form></section>
+ <section><h2>Shared library</h2><input id="lq" type="search" placeholder="Find a model or subcircuit" aria-label="Find a model or subcircuit"><div id="found" class="scroll"></div><div id="files" class="scroll"></div><pre id="view" hidden></pre></section>
+</main></div>
+<script>
+const $=s=>document.querySelector(s),el=(t,p={},...c)=>{const e=Object.assign(document.createElement(t),p);e.append(...c.filter(x=>x!=null));return e};
+async function api(path,opt){const r=await fetch('/api/'+path,opt);if(r.status==401){show(false);throw Error('access key needed')}const t=r.headers.get('content-type')||'',b=t.includes('json')?await r.json():await r.text();if(!r.ok){const e=Error(b.error||r.statusText);e.body=b;throw e}return b}
+function show(ok){$('#login').hidden=ok;$('#app').hidden=!ok}
+const enc=encodeURIComponent,size=n=>n>1e9?(n/1e9).toFixed(1)+' GB':n>1e6?(n/1e6).toFixed(1)+' MB':n>1e3?(n/1e3).toFixed(0)+' kB':n+' B';
+function eng(v,d=4){if(v==null)return '–';if(!v)return '0';const a=Math.abs(v);let e=Math.floor(Math.log10(a)/3+1e-9);e=Math.max(-5,Math.min(4,e));const m=v/10**(3*e);return +m.toPrecision(d)+({'-5':'f','-4':'p','-3':'n','-2':'µ','-1':'m',0:'',1:'k',2:'M',3:'G',4:'T'})[e]}
+$('#login form').onsubmit=async e=>{e.preventDefault();const f=new FormData;f.append('token',$('#key').value.trim());const r=await fetch('/api/login',{method:'POST',body:f});$('#loginerr').hidden=r.ok;if(r.ok){$('#key').value='';start()}else $('#loginerr').textContent='That key is not right.'};
+document.querySelectorAll('nav button').forEach(b=>b.onclick=()=>{document.querySelectorAll('nav button').forEach(x=>x.setAttribute('aria-current',x==b));$('#sim').hidden=b.dataset.tab!='sim';$('#lib').hidden=b.dataset.tab!='lib';if(b.dataset.tab=='lib')loadLib();else draw()});
+$('#nfile').onchange=()=>{const f=$('#nfile').files[0];if(f&&!$('#jname').value)$('#jname').value=f.name};
+$('#ntext').oninput=()=>{if($('#ntext').value)$('#nfile').value=''};
+const use={};
+function form(force){const f=new FormData,n=$('#nfile').files[0];f.append('netlist',n||new Blob([$('#ntext').value]),n?n.name:$('#jname').value||'netlist');for(const m of $('#mfiles').files)f.append('files',m);f.append('name',$('#jname').value);f.append('compat',$('#compat').value);f.append('client','web page');for(const k in use)f.append('use',k+'='+use[k]);if(force)f.append('force','1');return f}
+function list(title,items,cls){return items.length?el('div',{className:'note '+cls},title,el('ul',{},...items.map(x=>el('li',{},x)))):null}
+function report(r){const box=$('#report');box.replaceChildren();if(!r)return;
+ const pick=r.missing_models.filter(m=>m.choices).map(m=>{const s=el('select',{onchange(){use[m.name]=s.value}},el('option',{value:''},'choose…'),...m.choices.map(c=>el('option',{},c)));s.setAttribute('aria-label',m.name);return el('span',{},m.name+' is in several library files: ',s)});
+ const l=[list('Files not found. Add them below the netlist or to the library:',r.missing_files.map(m=>m.file+' ('+m.in+', line '+m.line+')'),'bad'),
+ list('Models not found:',r.missing_models.filter(m=>!m.choices).map(m=>m.name+', used by '+m.element+(m.hint?'. '+m.hint:'')),'bad'),list('Which one?',pick,'warn'),list('This engine cannot do:',r.problems,'bad'),list('Please note:',r.warnings,'warn')].filter(Boolean);
+ box.append(...l);if(r.ok)box.append(el('p',{className:'dim'},'All models found.'));
+ if(r.from_library.length)box.append(el('p',{className:'dim'},'From the library: '+r.from_library.map(x=>x.for=='include'?x.file:x.for).join(', ')));
+ if(r.converted.length)box.append(el('details',{},el('summary',{},'Converted from LTspice: '+r.converted.length),el('ul',{},...r.converted.map(x=>el('li',{},x)))));
+ if(!r.ok)box.append(el('button',{type:'button',onclick:()=>send(true)},'Run anyway'))}
+function fail(box,e){box.replaceChildren(el('div',{className:'note bad'},e.message))}
+async function send(force){try{const j=await api('jobs',{method:'POST',body:form(force)});report(null);for(const k in use)delete use[k];await loadJobs();open(j.id)}catch(e){e.body&&e.body.report?report(e.body.report):fail($('#report'),e)}}
+$('#new').onsubmit=e=>{e.preventDefault();send(false)};
+$('#check').onclick=async()=>{try{report(await api('check',{method:'POST',body:form()}))}catch(e){fail($('#report'),e)}};
+let cur=null,shown='',P=null;
+async function loadJobs(){const js=await api('jobs');$('#jobs').replaceChildren(...js.map(j=>{const b=el('button',{className:'job',onclick:()=>open(j.id)},el('span',{className:'st '+j.status},j.status=='queued'?'queued, no. '+j.queue_position:j.status),el('b',{},j.name),el('br'),el('small',{},new Date(j.created*1000).toLocaleString()+(j.client?' · '+j.client:'')+(j.seconds!=null?' · '+j.seconds.toFixed(1)+' s':'')));if(j.progress!=null)b.append(el('progress',{value:j.progress}));b.setAttribute('aria-current',j.id==cur);return b}));if(!js.length)$('#jobs').append(el('p',{className:'dim'},'No jobs yet.'));
+ const i=await api('info');$('#info').textContent=`${i.running} of ${i.workers} running · ${i.queued} waiting · ${(i.free_disk_mb/1024).toFixed(0)} GB free`;const j=js.find(x=>x.id==cur);if(j&&shown!=j.id+j.status)open(j.id)}
+async function open(id){cur=id;document.querySelectorAll('.job').forEach(b=>b.removeAttribute('aria-current'));let j;try{j=await api('jobs/'+id)}catch(e){return}if(cur!=id)return;shown=id+j.status;P=null;const D=$('#detail'),live=j.status=='running'||j.status=='queued';D.replaceChildren(el('h2',{},j.name),el('div',{className:'row'},el('span',{className:j.status},j.status+(j.seconds!=null?' in '+j.seconds.toFixed(1)+' s':'')),el('button',{onclick:async()=>{if(live)await api('jobs/'+id+'/cancel',{method:'POST',body:new FormData});else{await api('jobs/'+id,{method:'DELETE'});cur=null;D.replaceChildren(el('p',{className:'dim'},'Job deleted.'))}loadJobs()}},live?'Cancel':'Delete')));
+ if(j.message&&j.status=='failed')D.append(el('div',{className:'note bad'},j.message));
+ const M=Object.entries(j.measurements||{});if(M.length)D.append(el('div',{className:'scroll'},el('table',{},...M.map(([k,v])=>el('tr',{},el('td',{},k),el('td',{className:'n'},eng(v,6)))))));
+ if(!live){try{const ps=await api('jobs/'+id+'/plots');if(ps.length&&cur==id)plotUI(D,id,ps)}catch(e){}}
+ const out=j.files.filter(f=>!live);if(out.length)D.append(el('h2',{style:'margin-top:16px'},'Files'),el('div',{className:'scroll'},el('table',{},...out.map(f=>el('tr',{},el('td',{},el('a',{href:'/api/jobs/'+id+'/files/'+f.name.split('/').map(enc).join('/')},f.name)),el('td',{className:'n'},size(f.size)),el('td',{className:'dim'},f.input?'input':'result'))))));
+ const pre=el('pre');D.append(el('details',{ontoggle:async()=>{pre.textContent=await api('jobs/'+id+'/log')},open:j.status=='failed'},el('summary',{},'Log'),pre))}
+const COL=['#0b6244','#c2410c','#1d4ed8','#a21caf','#a16207','#0e7490','#be123c','#4d7c0f'];
+// open on output-like nodes; leave out nodes inside parts and those the converter made (_s1)
+function firstSignals(n){const v=n.filter(x=>/^v\(/i.test(x)&&!/[.#]|_[a-z]\d+\)$/i.test(x)),o=v.filter(x=>/out|vo\)/i.test(x)),i=n.filter(x=>/^i\(l[^.]*\)$/i.test(x)&&!/_[a-z]\d+\)$/i.test(x));const r=[...new Set([...o,...v])].slice(0,i.length?1:2);return[...r,...i.slice(0,1),...n].filter((x,k,a)=>a.indexOf(x)==k).slice(0,Math.min(2,n.length))}
+function plotUI(D,id,ps){const sel=el('select',{ariaLabel:'Plot'},...ps.map((p,i)=>el('option',{value:i},p.title+' · '+p.points.toLocaleString()+' points ('+p.file+')'))),vars=el('div',{id:'vars'}),cv=el('canvas'),read=el('div',{className:'dim',style:'min-height:20px'}),tab=el('div',{className:'scroll'}),err=el('div');
+ P={id,ps,p:ps[0],on:[],lo:null,hi:null,d:null,cv,read,tab,err};
+ const fill=()=>{vars.replaceChildren(...P.p.variables.slice(1).map(v=>{const c=el('input',{type:'checkbox',checked:P.on.includes(v.name),onchange(){P.on=c.checked?[...P.on,v.name].slice(-8):P.on.filter(x=>x!=v.name);fill();fetchData()}});const i=P.on.indexOf(v.name);return el('label',{className:'check',style:i>=0?'color:'+COL[i]:''},c,v.name)}))};
+ sel.onchange=()=>{P.p=ps[sel.value];P.on=firstSignals(P.p.variables.slice(1).map(v=>v.name));P.lo=P.hi=null;fill();fetchData()};
+ cv.setAttribute('role','img');cv.setAttribute('aria-label','Waveforms');
+ D.append(ps.length>1?sel:el('p',{className:'dim'},P.p.title+', '+P.p.points.toLocaleString()+' points'),vars,cv,read,el('div',{className:'row'},el('button',{onclick(){P.lo=P.hi=null;fetchData()}},'Whole range'),el('button',{onclick(){location=`/api/jobs/${id}/csv?`+query()}},'CSV of this view'),el('span',{className:'dim'},'Drag to zoom')),err,tab);
+ let x0=null;const X=e=>{const r=cv.getBoundingClientRect();return Math.max(P.L,Math.min(P.R,e.clientX-r.left))};
+ cv.onpointerdown=e=>{x0=X(e);cv.setPointerCapture(e.pointerId)};cv.onpointermove=e=>{if(!P||!P.d||!P.d.x.length)return;const x=X(e);draw(x,x0);const t=P.t(x);let i=P.d.x.findIndex(v=>v>=t);if(i<0)i=P.d.x.length-1;read.textContent=P.d.xname+' '+eng(P.d.x[i],6)+'   '+P.d.y.map(s=>s.name+' '+(s.y?eng(s.y[i],5):eng(s.min[i])+' … '+eng(s.max[i]))).join('   ')};
+ cv.onpointerup=e=>{const x=X(e);if(x0!=null&&Math.abs(x-x0)>6){const a=P.t(x0),b=P.t(x);P.lo=Math.min(a,b);P.hi=Math.max(a,b);x0=null;fetchData()}else{x0=null;draw()}};cv.onpointerleave=()=>{if(x0==null)draw()};sel.onchange()}
+function query(){const q=new URLSearchParams({file:P.p.file,plot:P.p.plot,vars:P.on.join(',')});if(P.lo!=null){q.set('from',P.lo);q.set('to',P.hi)}return q}
+async function fetchData(){const p=P;if(!p.on.length){p.d=null;p.tab.replaceChildren();return draw()}const q=query();try{const d=await api(`jobs/${p.id}/data?${q}&points=1200`);if(P!=p||q.toString()!=query().toString())return;p.d=d;p.err.replaceChildren();draw();const m=await api(`jobs/${p.id}/measure?${q}`);if(P!=p||q.toString()!=query().toString())return;p.tab.replaceChildren(el('table',{},el('tr',{},...['Signal','Min','Max','Average','RMS','Peak to peak'].map(t=>el('th',{},t))),...Object.entries(m).filter(x=>x[1]).map(([k,v])=>el('tr',{},el('td',{},k),...['min','max','avg','rms','pp'].map(c=>el('td',{className:'n'},eng(v[c],5)))))))}catch(e){fail(p.err,e)}}
+function ticks(a,b,n){const s=(b-a)/n,m=10**Math.floor(Math.log10(s)),k=[1,2,5,10].find(k=>k*m>=s)*m,o=[];for(let v=Math.ceil(a/k)*k;v<=b+k*1e-6;v+=k)o.push(Math.abs(v)<k*1e-6?0:v);return o}
+function draw(cx,x0){if(!P||!P.cv.isConnected)return;const c=P.cv,w=c.clientWidth,h=c.clientHeight,r=devicePixelRatio||1;if(!w)return;c.width=w*r;c.height=h*r;const g=c.getContext('2d');g.scale(r,r);g.font='12px system-ui,sans-serif';g.fillStyle='#59645d';if(!P.d||!P.d.x.length){g.fillText('Choose a signal above.',12,24);return}
+ const d=P.d,cur=d.y.map(s=>s.type.includes('current')),two=cur.includes(true)&&cur.includes(false),L=P.L=58,R=P.R=w-(two?58:14),T=10,B=h-26,log=d.xname=='frequency'&&d.x[0]>0,f=v=>log?Math.log10(v):v,a=f(d.x[0]),b=f(d.x.at(-1))||1,span=b-a||1,px=v=>L+(f(v)-a)/span*(R-L);P.t=x=>{const v=a+(x-L)/(R-L)*span;return log?10**v:v};
+ const rng=k=>{let lo=1/0,hi=-1/0;d.y.forEach((s,i)=>{if(k==null||cur[i]==k)for(const v of [s.y||[],s.min||[],s.max||[]].flat())if(v!=null){if(v<lo)lo=v;if(v>hi)hi=v}});if(!isFinite(lo))lo=0,hi=1;const p=(hi-lo)*.05||Math.abs(hi)*.05||1;return[lo-p,hi+p]},ax=two?[rng(false),rng(true)]:[rng(null)],py=(v,x)=>B-(v-x[0])/(x[1]-x[0])*(B-T);
+ g.strokeStyle='#e3e7e2';g.lineWidth=1;g.beginPath();g.textAlign='right';for(const v of ticks(...ax[0],6)){const y=py(v,ax[0]);g.moveTo(L,y);g.lineTo(R,y);g.fillText(eng(v),L-6,y+4)}g.textAlign='left';if(two)for(const v of ticks(...ax[1],6))g.fillText(eng(v)+'A',R+6,py(v,ax[1])+4);
+ g.textAlign='center';const xt=log?Array.from({length:Math.floor(b)-Math.ceil(a)+1},(_,i)=>Math.ceil(a)+i):ticks(a,b,Math.max(2,w/130));for(const v of xt){const x=L+(v-a)/span*(R-L);g.moveTo(x,T);g.lineTo(x,B);g.fillText(eng(log?10**v:v),Math.min(R-10,x),h-8)}g.stroke();
+ g.save();g.beginPath();g.rect(L,T,R-L,B-T);g.clip();d.y.forEach((s,i)=>{const x=two&&cur[i]?ax[1]:ax[0];g.strokeStyle=COL[i];g.lineWidth=1.4;g.beginPath();let pen=false;d.x.forEach((t,k)=>{const X=px(t);if(s.y){const v=s.y[k];if(v==null){pen=false;return}pen?g.lineTo(X,py(v,x)):g.moveTo(X,py(v,x))}else{const l=s.min[k],u=s.max[k];if(l==null){pen=false;return}pen?g.lineTo(X,py(u,x)):g.moveTo(X,py(u,x));g.lineTo(X,py(l,x)+.5)}pen=true});g.stroke()});
+ if(x0!=null&&cx!=null){g.fillStyle='rgba(11,98,68,.14)';g.fillRect(Math.min(x0,cx),T,Math.abs(cx-x0),B-T)}if(cx!=null){g.strokeStyle='#59645d';g.lineWidth=1;g.beginPath();g.moveTo(cx,T);g.lineTo(cx,B);g.stroke()}g.restore()}
+addEventListener('resize',()=>draw());
+async function loadLib(){const fs=await api('library');$('#files').replaceChildren(el('table',{},el('tr',{},...['File','Contains','Added by','Note',''].map(t=>el('th',{},t))),...fs.map(f=>el('tr',{},el('td',{},el('button',{onclick:()=>view('library/'+enc(f.file))},f.file)),el('td',{},`${f.models} models, ${f.subckts} subcircuits`,f.encrypted?el('div',{className:'failed'},'encrypted, not usable'):null,f.unsupported.length?el('div',{className:'running',title:f.unsupported.join('\n')},f.unsupported.length+' unsupported parts'):null),el('td',{},f.client),el('td',{},f.note),el('td',{},el('button',{onclick(){if(this.dataset.sure)api('library/'+enc(f.file),{method:'DELETE'}).then(loadLib);else{this.dataset.sure=1;this.textContent='Really remove?'}}},'Remove'))))));if(!fs.length)$('#files').replaceChildren(el('p',{className:'dim'},'The library is empty.'))}
+async function view(p){$('#view').hidden=false;$('#view').textContent=await api(p);$('#view').scrollIntoView({block:'nearest'})}
+let lt;$('#lq').oninput=()=>{clearTimeout(lt);lt=setTimeout(async()=>{const q=$('#lq').value.trim();if(!q)return $('#found').replaceChildren();const r=await api('library/search?q='+enc(q));$('#found').replaceChildren(r.length?el('table',{},...r.map(m=>el('tr',{},el('td',{},el('button',{onclick:()=>view('library/'+enc(m.file)+'/'+enc(m.name))},m.name)),el('td',{},m.type),el('td',{},m.file)))):el('p',{className:'dim'},'Nothing found.'))},200)};
+$('#addlib').onsubmit=async e=>{e.preventDefault();const f=new FormData;for(const x of $('#lfiles').files)f.append('files',x);f.append('client',$('#lwho').value);f.append('note',$('#lnote').value);if($('#lrep').checked)f.append('replace','1');try{const r=await api('library',{method:'POST',body:f});$('#libmsg').replaceChildren(el('p',{className:'dim'},r.added.length+' added, '+r.unchanged.length+' already there.'));$('#lfiles').value='';loadLib()}catch(x){fail($('#libmsg'),x);if(x.body&&x.body.files)$('#libmsg').append(x.body.files.join(', '))}};
+let timer;async function start(){try{await loadJobs();show(true);clearInterval(timer);timer=setInterval(()=>document.hidden||$('#app').hidden||loadJobs().catch(()=>{}),2000)}catch(e){show(false)}}
+start();
+</script></body></html>

@@ -1,0 +1,100 @@
+* Stand-ins for LTspice built-in parts, for the simulation server.
+* Logic levels are 0 and 1 V like the LTspice defaults; threshold 0.5 V.
+
+* gates:  X1 a b out LT_AND
+.subckt LT_AND a b out params: td=10n
+B1 i 0 V=((V(a)>0.5)&&(V(b)>0.5)) ? 1 : 0
+R1 i out 1k
+C1 out 0 {td/693}
+.ends
+.subckt LT_OR a b out params: td=10n
+B1 i 0 V=((V(a)>0.5)||(V(b)>0.5)) ? 1 : 0
+R1 i out 1k
+C1 out 0 {td/693}
+.ends
+.subckt LT_XOR a b out params: td=10n
+B1 i 0 V=((V(a)>0.5)&&(V(b)<=0.5))||((V(a)<=0.5)&&(V(b)>0.5)) ? 1 : 0
+R1 i out 1k
+C1 out 0 {td/693}
+.ends
+.subckt LT_INV a out params: td=10n
+B1 i 0 V=(V(a)>0.5) ? 0 : 1
+R1 i out 1k
+C1 out 0 {td/693}
+.ends
+
+* Schmitt trigger: switches at vt+vh (rising) and vt-vh (falling)
+* X1 inp inn out outb LT_SCHMITT vt=.. vh=..
+.subckt LT_SCHMITT inp inn out outb params: vt=0.5 vh=0.1 td=10n
+Vh vdd 0 1
+S1 vdd q inp inn SWS
+R1 q 0 100k
+B2 o 0 V=(V(q)>0.5) ? 1 : 0
+R2 o out 1k
+C2 out 0 {td/693}
+B1 i 0 V=(V(q)>0.5) ? 0 : 1
+R3 i outb 1k
+C3 outb 0 {td/693}
+.model SWS SW(Ron=100 Roff=1G Vt={vt} Vh={vh})
+.ends
+
+* set-dominant SR latch, starts at q=0
+* X1 s r q qb LT_SRFLOP
+.subckt LT_SRFLOP s r q qb
+Vdd vdd 0 1
+S1 q 0 qb 0 SWI
+R1 q vdd 2k
+S2 qb 0 q 0 SWI
+R2 qb vdd 2k
+S3 qb 0 s 0 SSO
+B1 r1 0 V=((V(r)>0.5)&&(V(s)<=0.5)) ? 1 : 0
+S4 q 0 r1 0 SSO
+Rpd q 0 1Meg
+.model SWI SW(Ron=33 Roff=1Meg Vt=0.5 Vh=0.2)
+.model SSO SW(Ron=10 Roff=1Meg Vt=0.5 Vh=0.2)
+.ends
+
+* op-amp in place of UniversalOpamp: finite gain, GBW and slew rate, clamped to the rails
+* X1 inp inn vp vn out LT_OPAMP avol=.. gbw=.. slew=.. (V/s)
+.subckt LT_OPAMP inp inn vp vn out params: avol=1Meg gbw=10Meg slew=10Meg rout=10
+.param cd=100p
+.param rd={avol/(6.283185307*gbw*cd)}
+B1 0 x I=min(max(V(inp,inn)*{avol/rd},-{slew*cd}),{slew*cd})
+R1 x 0 {rd}
+C1 x 0 {cd}
+D1 x cp DC
+D2 cn x DC
+B2 cp 0 V=V(vp)
+B3 cn 0 V=V(vn)
+B4 o 0 V=min(max(V(x),V(vn)),V(vp))
+R2 o out {rout}
+.model DC D(Is=1e-12 N=0.1)
+.ends
+
+* power MOSFET in place of VDMOS: threshold, on-resistance, body diode and
+* fixed capacitances (LTspice bends Cgd with voltage: use its average)
+* X1 d g s LT_NMOS vto=.. kp=.. rd=.. rs=.. rg=.. cgs=.. cgd=.. cjo=.. is=.. n=.. rb=..
+.subckt LT_NMOS d g s params: vto=3 kp=50 rd=5m rs=1m rg=2 cgs=1n cgd=100p cjo=300p is=1p n=1 rb=5m vj=1 m=0.5 lambda=0
+Rg g g1 {rg}
+Rd d d1 {rd}
+Rs s1 s {rs}
+M1 d1 g1 s1 s1 MCH
+Cgs g1 s1 {cgs}
+Cgd g1 d1 {cgd}
+D1 s1 b DB
+Rb b d1 {rb}
+.model MCH NMOS(level=1 vto={vto} kp={kp} lambda={lambda})
+.model DB D(is={is} n={n} cjo={cjo} vj={vj} m={m})
+.ends
+.subckt LT_PMOS d g s params: vto=-3 kp=50 rd=5m rs=1m rg=2 cgs=1n cgd=100p cjo=300p is=1p n=1 rb=5m vj=1 m=0.5 lambda=0
+Rg g g1 {rg}
+Rd d d1 {rd}
+Rs s1 s {rs}
+M1 d1 g1 s1 s1 MCH
+Cgs g1 s1 {cgs}
+Cgd g1 d1 {cgd}
+D1 b s1 DB
+Rb d1 b {rb}
+.model MCH PMOS(level=1 vto={vto} kp={kp} lambda={lambda})
+.model DB D(is={is} n={n} cjo={cjo} vj={vj} m={m})
+.ends
